@@ -3,13 +3,17 @@ import { SyncConfig } from '../types/sync';
 
 const STORAGE_KEY_CONFIG = 'flashlist_supabase_config';
 
+// 内置默认云端同步服务配置（用户无需手动配置数据库，直接注册/登录账号即可多端同步）
+const DEFAULT_SUPABASE_URL = 'https://wbzwfnzmwcbpwxiazxvb.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_WSe6OSLc8jTTU6wFKTe5QQ_BWlkgU7C';
+
 let clientInstance: SupabaseClient | null = null;
 let currentConfig: SyncConfig | null = null;
 
 export function getSupabaseConfig(): SyncConfig {
   if (currentConfig) return currentConfig;
 
-  // 1. 尝试从 localStorage 读取
+  // 1. 尝试从 localStorage 读取（支持用户自定义覆盖或保留登录邮箱、同步时间）
   try {
     const saved = localStorage.getItem(STORAGE_KEY_CONFIG);
     if (saved) {
@@ -23,7 +27,7 @@ export function getSupabaseConfig(): SyncConfig {
     // ignore
   }
 
-  // 2. 尝试从 URL 参数读取 (?sync_url=...&sync_key=...) 方便手机扫码/一键导入配置
+  // 2. 尝试从 URL 参数读取 (?sync_url=...&sync_key=...) 方便自定义私有服务器一键导入
   try {
     if (typeof window !== 'undefined' && window.location.search) {
       const params = new URLSearchParams(window.location.search);
@@ -48,9 +52,9 @@ export function getSupabaseConfig(): SyncConfig {
     // ignore
   }
 
-  // 3. 尝试从 Vite 环境变量读取
-  const envUrl = (import.meta as any).env?.VITE_SUPABASE_URL || '';
-  const envKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+  // 3. 读取环境变量，若未设置则使用内置默认公用配置
+  const envUrl = (import.meta as any).env?.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+  const envKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 
   currentConfig = {
     supabaseUrl: envUrl,

@@ -9,7 +9,7 @@ EXE_NAME="FlashList"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 DMG_STAGE="$BUILD_DIR/dmg_stage"
-OUTPUT_DMG="$PROJECT_DIR/闪念清单-1.0.0.dmg"
+OUTPUT_DMG="$PROJECT_DIR/闪念清单-2.0.dmg"
 
 echo "=== 1. 构建前端生产资源 ==="
 npm run build

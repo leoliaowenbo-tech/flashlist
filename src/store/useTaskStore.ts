@@ -178,17 +178,16 @@ export function useTaskStore() {
       },
     });
 
-    const runAutoSync = () => {
+    const runAutoSync = async () => {
       const cfg = getSupabaseConfig();
       if (cfg.enabled && cfg.supabaseUrl && cfg.supabaseAnonKey) {
-        syncManager.initRealtimeSubscription();
-        syncManager
-          .performFullSync(tasksRef.current, listsRef.current)
-          .then(({ mergedTasks, mergedLists }) => {
-            setTasks(mergedTasks);
-            setLists(mergedLists);
-            setLastSyncedAt(new Date().toISOString());
-          });
+        await syncManager.initRealtimeSubscription();
+        const { mergedTasks, mergedLists } = await syncManager.performFullSync(
+          tasksRef.current,
+          listsRef.current
+        );
+        setTasks(mergedTasks);
+        setLists(mergedLists);
       } else {
         setSyncStatus('disconnected');
       }

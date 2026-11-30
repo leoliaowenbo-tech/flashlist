@@ -292,40 +292,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           <button
-            onClick={() => handleItemSelect('daily-report')}
+            onClick={() => handleItemSelect('report-export')}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              currentView === 'daily-report'
+              currentView === 'report-export' ||
+              currentView === 'daily-report' ||
+              currentView === 'weekly-report' ||
+              currentView === 'monthly-report'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'hover:bg-slate-200/70 text-slate-700'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <SunMedium size={16} className={currentView === 'daily-report' ? 'text-white' : 'text-amber-500'} />
-              <span>日报导出 (今日/明日)</span>
+              <FileText
+                size={16}
+                className={
+                  currentView === 'report-export' ||
+                  currentView === 'daily-report' ||
+                  currentView === 'weekly-report' ||
+                  currentView === 'monthly-report'
+                    ? 'text-white'
+                    : 'text-indigo-500'
+                }
+              />
+              <span>报告导出</span>
             </div>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-              currentView === 'daily-report' ? 'bg-blue-700 text-white' : 'bg-amber-50 text-amber-600'
-            }`}>
-              日报
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleItemSelect('weekly-report')}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              currentView === 'weekly-report'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'hover:bg-slate-200/70 text-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <FileText size={16} className={currentView === 'weekly-report' ? 'text-white' : 'text-blue-500'} />
-              <span>周报导出 (工作总结)</span>
-            </div>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-              currentView === 'weekly-report' ? 'bg-blue-700 text-white' : 'bg-blue-50 text-blue-600'
-            }`}>
-              导出
+            <span
+              className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                currentView === 'report-export' ||
+                currentView === 'daily-report' ||
+                currentView === 'weekly-report' ||
+                currentView === 'monthly-report'
+                  ? 'bg-blue-700 text-white'
+                  : 'bg-indigo-50 text-indigo-600'
+              }`}
+            >
+              日/周/月
             </span>
           </button>
         </div>

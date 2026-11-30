@@ -6,14 +6,12 @@ import { CalendarView } from './components/CalendarView';
 import { TaskDetail } from './components/TaskDetail';
 import { TagRuleModal } from './components/TagRuleModal';
 import { SyncSettingsModal } from './components/SyncSettingsModal';
-import { WeeklyReportView } from './components/WeeklyReportView';
-import { DailyReportView } from './components/DailyReportView';
+import { ReportExportView } from './components/ReportExportView';
 import { 
   Menu, 
   Cloud, 
   RefreshCw, 
   FileText, 
-  SunMedium, 
   Volume2, 
   VolumeX,
   Inbox,
@@ -147,32 +145,34 @@ export function App() {
 
             <button
               onClick={() =>
-                setCurrentView(currentView === 'daily-report' ? 'today' : 'daily-report')
+                setCurrentView(
+                  currentView === 'report-export' ||
+                    currentView === 'daily-report' ||
+                    currentView === 'weekly-report' ||
+                    currentView === 'monthly-report'
+                    ? 'today'
+                    : 'report-export'
+                )
               }
               className={`hidden sm:flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-all ${
-                currentView === 'daily-report'
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                currentView === 'report-export' ||
+                currentView === 'daily-report' ||
+                currentView === 'weekly-report' ||
+                currentView === 'monthly-report'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
-              title={currentView === 'daily-report' ? '返回任务列表' : '查看或导出今日工作日报'}
-            >
-              <SunMedium className="w-3.5 h-3.5" />
-              <span>{currentView === 'daily-report' ? '返回待办' : '日报'}</span>
-            </button>
-
-            <button
-              onClick={() =>
-                setCurrentView(currentView === 'weekly-report' ? 'today' : 'weekly-report')
-              }
-              className={`hidden sm:flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-all ${
-                currentView === 'weekly-report'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-              title={currentView === 'weekly-report' ? '返回任务列表' : '查看或导出本周工作周报'}
+              title="进入报告导出（支持日报 / 周报 / 月报）"
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>{currentView === 'weekly-report' ? '返回待办' : '周报'}</span>
+              <span>
+                {currentView === 'report-export' ||
+                currentView === 'daily-report' ||
+                currentView === 'weekly-report' ||
+                currentView === 'monthly-report'
+                  ? '返回待办'
+                  : '报告导出'}
+              </span>
             </button>
 
             <button
@@ -239,19 +239,22 @@ export function App() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        {/* 中间主要视图区：日报视图 或 周报视图 或 日历视图 或 任务列表 */}
+        {/* 中间主要视图区：报告导出（日报/周报/月报） / 日历视图 / 任务列表 */}
         <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
-          {currentView === 'daily-report' ? (
-            <DailyReportView
+          {currentView === 'report-export' ||
+          currentView === 'daily-report' ||
+          currentView === 'weekly-report' ||
+          currentView === 'monthly-report' ? (
+            <ReportExportView
               tasks={tasks}
+              initialTab={
+                currentView === 'weekly-report'
+                  ? 'weekly'
+                  : currentView === 'monthly-report'
+                  ? 'monthly'
+                  : 'daily'
+              }
               onBackToTasks={() => setCurrentView('today')}
-              onSwitchToWeekly={() => setCurrentView('weekly-report')}
-            />
-          ) : currentView === 'weekly-report' ? (
-            <WeeklyReportView
-              tasks={tasks}
-              onBackToTasks={() => setCurrentView('today')}
-              onSwitchToDaily={() => setCurrentView('daily-report')}
             />
           ) : currentView === 'calendar' ? (
             <CalendarView
@@ -287,7 +290,11 @@ export function App() {
         </div>
 
         {/* 右侧：任务详情与属性面板 (手机端全屏覆盖，桌面端三栏展示) */}
-        {selectedTask && currentView !== 'weekly-report' && currentView !== 'daily-report' && (
+        {selectedTask &&
+          currentView !== 'report-export' &&
+          currentView !== 'weekly-report' &&
+          currentView !== 'daily-report' &&
+          currentView !== 'monthly-report' && (
           <TaskDetail
             task={selectedTask}
             lists={lists}
@@ -359,21 +366,18 @@ export function App() {
           </button>
 
           <button
-            onClick={() =>
-              handleSelectView(
-                currentView === 'daily-report' || currentView === 'weekly-report'
-                  ? currentView
-                  : 'daily-report'
-              )
-            }
+            onClick={() => handleSelectView('report-export')}
             className={`flex flex-col items-center justify-center py-1 gap-0.5 transition-colors ${
-              currentView === 'daily-report' || currentView === 'weekly-report'
+              currentView === 'report-export' ||
+              currentView === 'daily-report' ||
+              currentView === 'weekly-report' ||
+              currentView === 'monthly-report'
                 ? 'text-blue-600 font-semibold'
                 : 'text-slate-500'
             }`}
           >
             <FileText className="w-5 h-5" />
-            <span className="text-[10px]">日报/周报</span>
+            <span className="text-[10px]">报告导出</span>
           </button>
         </div>
       </nav>

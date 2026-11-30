@@ -20,7 +20,8 @@ import {
   X,
   ArrowRight,
   SunMedium,
-  CheckSquare
+  CheckSquare,
+  CalendarRange
 } from 'lucide-react';
 import { Task } from '../types';
 import { 
@@ -38,12 +39,14 @@ interface DailyReportViewProps {
   tasks: Task[];
   onBackToTasks?: () => void;
   onSwitchToWeekly?: () => void;
+  onSwitchToMonthly?: () => void;
 }
 
 export const DailyReportView: React.FC<DailyReportViewProps> = ({
   tasks,
   onBackToTasks,
   onSwitchToWeekly,
+  onSwitchToMonthly,
 }) => {
   // 当前日报选定日期 (默认今天)
   const [reportDate, setReportDate] = useState<Date>(new Date());
@@ -253,7 +256,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
   const dateDisplay = `${format(reportDate, 'yyyy年MM月dd日')} ${weekdayNames[reportDate.getDay()]}`;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-50 overflow-hidden select-none relative">
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden select-none relative">
       {/* 顶部全局提示 Toast */}
       {copyToast && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-xl text-xs shadow-xl flex items-center gap-2 backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200">
@@ -262,15 +265,15 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
         </div>
       )}
 
-      {/* 顶栏工具栏 */}
-      <div className="min-h-14 border-b border-slate-200/80 px-3 md:px-6 py-2 flex items-center justify-between flex-wrap gap-2 shrink-0 bg-white shadow-2xs">
-        {/* 左侧：标题、日报/周报切换、日期切换 */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* 日报 / 周报 切换标签组 */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
+      {/* 顶栏工具栏 - 紧凑防爆框布局 */}
+      <div className="border-b border-slate-200/80 px-3 py-1.5 flex items-center justify-between flex-wrap gap-1.5 shrink-0 bg-white shadow-2xs min-w-0">
+        {/* 左侧：日报/周报/月报切换、日期切换 */}
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          {/* 日报 / 周报 / 月报 切换标签组 */}
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0">
             <button
               type="button"
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-blue-600 shadow-xs"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold bg-white text-blue-600 shadow-xs whitespace-nowrap"
             >
               <SunMedium size={13} className="text-amber-500" />
               <span>日报</span>
@@ -278,26 +281,34 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
             <button
               type="button"
               onClick={onSwitchToWeekly}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap"
             >
               <FileText size={13} className="text-slate-400" />
               <span>周报</span>
             </button>
+            {onSwitchToMonthly && (
+              <button
+                type="button"
+                onClick={onSwitchToMonthly}
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap"
+              >
+                <CalendarRange size={13} className="text-indigo-500" />
+                <span>月报</span>
+              </button>
+            )}
           </div>
 
-          <div className="h-4 w-[1px] bg-slate-200 mx-0.5 hidden sm:block" />
-
           {/* 日期导航 */}
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5">
+          <div className="flex items-center gap-0.5 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5 shrink-0">
             <button
               onClick={() => setReportDate((prev) => subDays(prev, 1))}
               className="p-1 rounded hover:bg-white hover:shadow-2xs text-slate-500 hover:text-slate-800 transition-all"
               title="前一天"
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={14} />
             </button>
 
-            <span className="text-xs font-semibold text-slate-700 px-1.5 min-w-[115px] text-center">
+            <span className="text-xs font-semibold text-slate-700 px-1 whitespace-nowrap text-center">
               {dateDisplay}
             </span>
 
@@ -306,7 +317,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
               className="p-1 rounded hover:bg-white hover:shadow-2xs text-slate-500 hover:text-slate-800 transition-all"
               title="后一天"
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={14} />
             </button>
           </div>
 
@@ -314,85 +325,85 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
           {!isToday(reportDate) && (
             <button
               onClick={() => setReportDate(new Date())}
-              className="text-[11px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/70 px-2 py-1 rounded-md transition-colors"
+              className="text-[11px] font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/70 px-2 py-1 rounded-md transition-colors shrink-0 whitespace-nowrap"
             >
               今天
             </button>
           )}
         </div>
 
-        {/* 右侧：转述、序号、编辑模式、一键复制、导出、返回 */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        {/* 右侧：转述、序号、编辑模式、一键复制、导出 */}
+        <div className="flex items-center gap-1 flex-wrap shrink-0">
           {/* 智能规范转述开关 */}
           <button
             onClick={handleToggleRephrase}
-            className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-all ${
+            className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-all whitespace-nowrap ${
               enableRephrasing
                 ? 'bg-amber-50 text-amber-700 border-amber-300 font-medium shadow-2xs'
                 : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
             }`}
             title="自动识别学校全称、课程《书名号》并规范化为汇报动作"
           >
-            <Sparkles size={13} className={enableRephrasing ? 'text-amber-500 animate-spin-slow' : 'text-slate-400'} />
-            <span className="hidden sm:inline">智能规范转述</span>
+            <Sparkles size={13} className={enableRephrasing ? 'text-amber-500' : 'text-slate-400'} />
+            <span className="hidden xl:inline">智能转述</span>
           </button>
 
           {/* 1.2.3 自动序号开关 */}
           <button
             onClick={() => setWithNumbering(!withNumbering)}
-            className={`hidden sm:flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border transition-all ${
+            className={`hidden sm:flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-all whitespace-nowrap ${
               withNumbering
                 ? 'bg-blue-50 text-blue-700 border-blue-200 font-medium'
                 : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
             }`}
             title="开启/关闭序号 1. 2. 3. 换行排版"
           >
-            <span>序号换行</span>
+            <span>序号</span>
           </button>
 
           {/* 格式切换: 标准文本 / Markdown */}
-          <div className="hidden lg:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+          <div className="hidden lg:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs shrink-0">
             <button
               onClick={() => setFormatStyle('standard')}
-              className={`px-2 py-1 rounded-md transition-all font-medium ${
+              className={`px-2 py-0.5 rounded-md transition-all font-medium whitespace-nowrap ${
                 formatStyle === 'standard' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              标准文本
+              标准
             </button>
             <button
               onClick={() => setFormatStyle('markdown')}
-              className={`px-2 py-1 rounded-md transition-all font-medium ${
+              className={`px-2 py-0.5 rounded-md transition-all font-medium whitespace-nowrap ${
                 formatStyle === 'markdown' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Markdown
+              MD
             </button>
           </div>
 
           {/* 自由编辑模式切换 */}
           <button
             onClick={() => setIsDirectEditing(!isDirectEditing)}
-            className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border transition-all ${
+            className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-all whitespace-nowrap ${
               isDirectEditing
                 ? 'bg-purple-50 text-purple-700 border-purple-200 font-medium'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
             }`}
           >
             {isDirectEditing ? <Eye size={13} /> : <Edit3 size={13} />}
-            <span className="hidden sm:inline">{isDirectEditing ? '预览模式' : '自由编辑'}</span>
+            <span className="hidden xl:inline">{isDirectEditing ? '预览' : '编辑'}</span>
           </button>
 
           {/* 一键复制 */}
           <button
             onClick={handleCopy}
-            className={`flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg shadow-xs transition-all active:scale-95 ${
+            className={`flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg shadow-xs transition-all active:scale-95 whitespace-nowrap ${
               copied
                 ? 'bg-emerald-600 text-white'
                 : 'bg-blue-600 hover:bg-blue-700 text-white'
             }`}
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? <Check size={13} /> : <Copy size={13} />}
             <span>{copied ? '已复制' : '复制日报'}</span>
           </button>
 
@@ -402,18 +413,8 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
             className="hidden sm:flex p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-colors"
             title="下载为文件"
           >
-            <Download size={14} />
+            <Download size={13} />
           </button>
-
-          {/* 返回任务列表 */}
-          {onBackToTasks && (
-            <button
-              onClick={onBackToTasks}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors hidden md:block"
-            >
-              返回待办
-            </button>
-          )}
         </div>
       </div>
 
@@ -442,9 +443,9 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       </div>
 
       {/* 主体工作区：左右双栏（手机端按 Tab 切换） */}
-      <div className="flex-1 flex overflow-hidden p-3 md:p-4 gap-4 min-h-0">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden p-3 gap-3">
         {/* 左栏：今日完成 与 明日预计 结构化任务列表 */}
-        <div className={`w-full md:w-1/2 flex-col gap-4 overflow-y-auto pr-0.5 ${
+        <div className={`w-full md:w-1/2 min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-0.5 ${
           activeMobileTab === 'organize' ? 'flex' : 'hidden md:flex'
         }`}>
           {/* 卡片 1: 今日完成工作 */}
@@ -520,7 +521,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
                       </div>
                     ) : (
                       <>
-                        <div className="flex-1 text-slate-700 leading-relaxed select-text">
+                        <div className="flex-1 min-w-0 text-slate-700 leading-relaxed select-text break-words">
                           {item.title}
                         </div>
 
@@ -562,18 +563,18 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
             </div>
 
             {/* 新增输入 */}
-            <form onSubmit={handleAddCompleted} className="pt-2 border-t border-slate-100 flex gap-2">
+            <form onSubmit={handleAddCompleted} className="pt-2 border-t border-slate-100 flex gap-2 min-w-0">
               <input
                 type="text"
                 placeholder="+ 输入今日完成的工作，回车快速添加..."
                 value={newCompletedInput}
                 onChange={(e) => setNewCompletedInput(e.target.value)}
-                className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-500 transition-all text-slate-700"
+                className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-500 transition-all text-slate-700"
               />
               <button
                 type="submit"
                 disabled={!newCompletedInput.trim()}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors"
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors shrink-0"
               >
                 添加
               </button>
@@ -652,7 +653,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
                       </div>
                     ) : (
                       <>
-                        <div className="flex-1 text-slate-700 leading-relaxed select-text">
+                        <div className="flex-1 min-w-0 text-slate-700 leading-relaxed select-text break-words">
                           {item.title}
                         </div>
 
@@ -694,18 +695,18 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
             </div>
 
             {/* 新增输入 */}
-            <form onSubmit={handleAddPlanned} className="pt-2 border-t border-slate-100 flex gap-2">
+            <form onSubmit={handleAddPlanned} className="pt-2 border-t border-slate-100 flex gap-2 min-w-0">
               <input
                 type="text"
                 placeholder="+ 输入明日预计的工作，回车快速添加..."
                 value={newPlannedInput}
                 onChange={(e) => setNewPlannedInput(e.target.value)}
-                className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-500 transition-all text-slate-700"
+                className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-blue-500 transition-all text-slate-700"
               />
               <button
                 type="submit"
                 disabled={!newPlannedInput.trim()}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors"
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors shrink-0"
               >
                 添加
               </button>
@@ -714,17 +715,17 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
         </div>
 
         {/* 右栏：实时预览与一键复制面板 */}
-        <div className={`w-full md:w-1/2 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 flex-col ${
+        <div className={`w-full md:w-1/2 min-h-0 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 flex-col overflow-hidden ${
           activeMobileTab === 'preview' ? 'flex' : 'hidden md:flex'
         }`}>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
-            <div className="flex items-center gap-2">
-              <FileText size={16} className="text-blue-600" />
-              <h3 className="text-sm font-bold text-slate-800">
+          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0 gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText size={16} className="text-blue-600 shrink-0" />
+              <h3 className="text-sm font-bold text-slate-800 truncate">
                 {isDirectEditing ? '自由编辑日报文本' : '日报生成预览'}
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <span className="text-[11px] text-slate-400">
                 {editedText.length} 字
               </span>
@@ -744,29 +745,29 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
           </div>
 
           {/* 预览与编辑主体 */}
-          <div className="flex-1 mt-3 overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 min-w-0 mt-2.5 overflow-hidden flex flex-col">
             {isDirectEditing ? (
               <textarea
                 value={editedText}
                 onChange={(e) => setEditedText(e.target.value)}
                 placeholder="在此直接编辑日报文字..."
-                className="w-full flex-1 p-3.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs leading-relaxed text-slate-800 font-mono outline-none focus:border-blue-500 focus:bg-white resize-none"
+                className="w-full flex-1 min-h-0 p-3.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs leading-relaxed text-slate-800 font-mono outline-none focus:border-blue-500 focus:bg-white resize-none overflow-y-auto"
               />
             ) : (
-              <div className="flex-1 p-4 bg-slate-50/70 border border-slate-100 rounded-xl overflow-y-auto font-mono text-xs leading-relaxed text-slate-800 whitespace-pre-wrap select-text">
+              <div className="flex-1 min-h-0 min-w-0 p-3.5 bg-slate-50/70 border border-slate-100 rounded-xl overflow-y-auto overflow-x-hidden font-mono text-xs leading-relaxed text-slate-800 whitespace-pre-wrap break-words select-text">
                 {editedText}
               </div>
             )}
           </div>
 
           {/* 底部使用提示 */}
-          <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>支持自由调整、一键复制并粘贴至企业微信或工作群</span>
-            <div className="flex items-center gap-2">
+          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 shrink-0 gap-2 min-w-0">
+            <span className="truncate">支持自由调整、一键复制并粘贴至企业微信或工作群</span>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => scanTasks(reportDate, enableRephrasing)}
-                className="hover:text-blue-600 transition-colors"
+                className="hover:text-blue-600 transition-colors whitespace-nowrap"
               >
                 重置内容
               </button>

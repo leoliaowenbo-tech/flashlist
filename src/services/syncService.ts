@@ -203,29 +203,32 @@ class SyncManager {
 
     const user = await getCurrentUser();
     const userId = user?.id || null;
+    if (!userId) return;
     const remaining: OutboxMutation[] = [];
 
     for (const item of this.outbox) {
       try {
         if (item.type === 'upsert_task') {
           const remote = localToRemoteTask(item.payload as Task, false, userId);
-          const { error } = await supabase.from('tasks').upsert([remote]);
+          const { error } = await supabase.from('tasks').upsert([remote], { onConflict: 'user_id,id' });
           if (error) throw error;
         } else if (item.type === 'delete_task') {
           const { error } = await supabase
             .from('tasks')
             .update({ is_deleted: true, updated_at: item.timestamp })
-            .eq('id', item.id);
+            .eq('id', item.id)
+            .eq('user_id', userId);
           if (error) throw error;
         } else if (item.type === 'upsert_list') {
           const remote = localToRemoteList(item.payload as TaskList, false, userId);
-          const { error } = await supabase.from('task_lists').upsert([remote]);
+          const { error } = await supabase.from('task_lists').upsert([remote], { onConflict: 'user_id,id' });
           if (error) throw error;
         } else if (item.type === 'delete_list') {
           const { error } = await supabase
             .from('task_lists')
             .update({ is_deleted: true, updated_at: item.timestamp })
-            .eq('id', item.id);
+            .eq('id', item.id)
+            .eq('user_id', userId);
           if (error) throw error;
         }
       } catch (e) {
@@ -242,11 +245,25 @@ class SyncManager {
   }
 
   /**
-   * 初始化并启动实时监听
+   * 初始化并启动实时监听（仅在已登录账号后启用）
    */
-  public initRealtimeSubscription() {
+  public async initRealtimeSubscription() {
     const supabase = getSupabaseClient();
     if (!supabase) {
+      this.setStatus('disconnected');
+      return;
+    }
+
+    const user = await getCurrentUser();
+    if (!user?.id) {
+      if (this.realtimeChannel) {
+        try {
+          supabase.removeChannel(this.realtimeChannel);
+        } catch {
+          /* ignore */
+        }
+        this.realtimeChannel = null;
+      }
       this.setStatus('disconnected');
       return;
     }
@@ -337,6 +354,14 @@ class SyncManager {
   }> {
     const supabase = getSupabaseClient();
     if (!supabase) {
+      this.setStatus('disconnected');
+      return { mergedTasks: localTasks, mergedLists: localLists };
+    }
+
+    const user = await getCurrentUser();
+    const userId = user?.id || null;
+    if (!userId) {
+      this.setStatus('disconnected');
       return { mergedTasks: localTasks, mergedLists: localLists };
     }
 
@@ -355,9 +380,6 @@ class SyncManager {
     try {
       // 0. 先冲刷本地离线期间积累的变更队列
       await this.flushOutbox();
-
-      const user = await getCurrentUser();
-      const userId = user?.id || null;
 
       // 1. 同步任务分类清单 (Task Lists)
       const { data: remoteListsData, error: listError } = await supabase
@@ -403,7 +425,7 @@ class SyncManager {
       }
 
       if (listsToPush.length > 0) {
-        await supabase.from('task_lists').upsert(listsToPush);
+        await supabase.from('task_lists').upsert(listsToPush, { onConflict: 'user_id,id' });
       }
 
       const finalLists = Array.from(mergedListMap.values());
@@ -455,7 +477,7 @@ class SyncManager {
       if (tasksToPush.length > 0) {
         for (let i = 0; i < tasksToPush.length; i += 100) {
           const chunk = tasksToPush.slice(i, i + 100);
-          await supabase.from('tasks').upsert(chunk);
+          await supabase.from('tasks').upsert(chunk, { onConflict: 'user_id,id' });
         }
       }
 
@@ -489,6 +511,9 @@ class SyncManager {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const user = await getCurrentUser();
+    if (!user?.id) return;
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.enqueueOutbox({
         id: task.id,
@@ -501,9 +526,8 @@ class SyncManager {
     }
 
     try {
-      const user = await getCurrentUser();
-      const remote = localToRemoteTask(task, false, user?.id || null);
-      const { error } = await supabase.from('tasks').upsert([remote]);
+      const remote = localToRemoteTask(task, false, user.id);
+      const { error } = await supabase.from('tasks').upsert([remote], { onConflict: 'user_id,id' });
       if (error) throw error;
     } catch (e) {
       console.warn('推送单任务失败，已加入离线重试队列:', e);
@@ -524,6 +548,9 @@ class SyncManager {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const user = await getCurrentUser();
+    if (!user?.id) return;
+
     const now = new Date().toISOString();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.enqueueOutbox({
@@ -539,7 +566,8 @@ class SyncManager {
       const { error } = await supabase
         .from('tasks')
         .update({ is_deleted: true, updated_at: now })
-        .eq('id', taskId);
+        .eq('id', taskId)
+        .eq('user_id', user.id);
       if (error) throw error;
     } catch (e) {
       console.warn('删除远端任务失败，已加入离线重试队列:', e);
@@ -559,6 +587,9 @@ class SyncManager {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const user = await getCurrentUser();
+    if (!user?.id) return;
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.enqueueOutbox({
         id: list.id,
@@ -570,9 +601,8 @@ class SyncManager {
     }
 
     try {
-      const user = await getCurrentUser();
-      const remote = localToRemoteList(list, false, user?.id || null);
-      const { error } = await supabase.from('task_lists').upsert([remote]);
+      const remote = localToRemoteList(list, false, user.id);
+      const { error } = await supabase.from('task_lists').upsert([remote], { onConflict: 'user_id,id' });
       if (error) throw error;
     } catch (e) {
       this.enqueueOutbox({
@@ -592,6 +622,9 @@ class SyncManager {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const user = await getCurrentUser();
+    if (!user?.id) return;
+
     const now = new Date().toISOString();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.enqueueOutbox({
@@ -607,7 +640,8 @@ class SyncManager {
       const { error } = await supabase
         .from('task_lists')
         .update({ is_deleted: true, updated_at: now })
-        .eq('id', listId);
+        .eq('id', listId)
+        .eq('user_id', user.id);
       if (error) throw error;
     } catch (e) {
       this.enqueueOutbox({
@@ -629,6 +663,7 @@ class SyncManager {
     try {
       const user = await getCurrentUser();
       const userId = user?.id || null;
+      if (!userId) return;
       const localRules = getTagRules();
       const { data: remoteData } = await supabase.from('tag_rules').select('*');
 
@@ -639,11 +674,11 @@ class SyncManager {
             keywords: r.keywords,
             enabled: r.enabled,
             updated_at: new Date().toISOString(),
+            user_id: userId,
           };
-          if (userId) item.user_id = userId;
           return item;
         });
-        await supabase.from('tag_rules').upsert(toPush);
+        await supabase.from('tag_rules').upsert(toPush, { onConflict: 'user_id,tag' });
       } else {
         const remoteMap = new Map(remoteData.map((r: RemoteTagRule) => [r.tag, r]));
         const mergedRules: TagRule[] = [];
@@ -672,7 +707,7 @@ class SyncManager {
         }
 
         if (rulesToPush.length > 0) {
-          await supabase.from('tag_rules').upsert(rulesToPush);
+          await supabase.from('tag_rules').upsert(rulesToPush, { onConflict: 'user_id,tag' });
         }
 
         saveTagRules(mergedRules);

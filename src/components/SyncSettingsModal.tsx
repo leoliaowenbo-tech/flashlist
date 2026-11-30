@@ -153,6 +153,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedMobileLink, setCopiedMobileLink] = useState(false);
   const [activeTab, setActiveTab] = useState<'auth' | 'config' | 'sql' | 'guide'>('auth');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // 邮箱登录状态
   const [email, setEmail] = useState('');
@@ -168,17 +169,14 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       setAnonKey(cfg.supabaseAnonKey || '');
       setLoggedInEmail(cfg.userEmail || null);
       setTestResult(null);
-
-      // 如果还没配置过 URL，默认打开连接配置页；如果已配置，默认打开邮箱登录/状态页
-      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
-        setActiveTab('config');
-      } else {
-        setActiveTab('auth');
-      }
+      setShowAdvanced(false);
+      setActiveTab('auth');
 
       getCurrentUser().then((u) => {
         if (u?.email) {
           setLoggedInEmail(u.email);
+        } else {
+          setLoggedInEmail(null);
         }
       });
     }
@@ -321,50 +319,52 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* 导航 Tab */}
-        <div className="flex border-b border-slate-100 px-4 sm:px-6 gap-4 sm:gap-6 text-xs font-medium overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('auth')}
-            className={`py-3 border-b-2 transition-colors whitespace-nowrap flex items-center gap-1 ${
-              activeTab === 'auth'
-                ? 'border-blue-600 text-blue-600 font-semibold'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>邮箱安全登录</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('config')}
-            className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'config'
-                ? 'border-blue-600 text-blue-600 font-semibold'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            数据库连接配置
-          </button>
-          <button
-            onClick={() => setActiveTab('sql')}
-            className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'sql'
-                ? 'border-blue-600 text-blue-600 font-semibold'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            一键初始化 SQL
-          </button>
-          <button
-            onClick={() => setActiveTab('guide')}
-            className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'guide'
-                ? 'border-blue-600 text-blue-600 font-semibold'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            3步开通指南
-          </button>
-        </div>
+        {/* 导航 Tab（仅在开启高级自定义服务器时显示） */}
+        {showAdvanced && (
+          <div className="flex border-b border-slate-100 px-4 sm:px-6 gap-4 sm:gap-6 text-xs font-medium overflow-x-auto">
+            <button
+              onClick={() => setActiveTab('auth')}
+              className={`py-3 border-b-2 transition-colors whitespace-nowrap flex items-center gap-1 ${
+                activeTab === 'auth'
+                  ? 'border-blue-600 text-blue-600 font-semibold'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>邮箱账号登录</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('config')}
+              className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === 'config'
+                  ? 'border-blue-600 text-blue-600 font-semibold'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              自定义服务器
+            </button>
+            <button
+              onClick={() => setActiveTab('sql')}
+              className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === 'sql'
+                  ? 'border-blue-600 text-blue-600 font-semibold'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              初始化 SQL
+            </button>
+            <button
+              onClick={() => setActiveTab('guide')}
+              className={`py-3 border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === 'guide'
+                  ? 'border-blue-600 text-blue-600 font-semibold'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              私有部署指南
+            </button>
+          </div>
+        )}
 
         {/* 内容区 */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 text-sm">
@@ -471,28 +471,16 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 </form>
               )}
 
-              {/* 手机一键免输密钥专属链接 */}
-              {url.trim() && anonKey.trim() && (
-                <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-100 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
-                      <Smartphone className="w-4 h-4 text-blue-600" />
-                      <span>iPhone 手机端免填密钥快捷配置</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCopyMobileQuickLink}
-                      className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-medium transition-colors"
-                    >
-                      {copiedMobileLink ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
-                      <span>{copiedMobileLink ? '已复制专属链接' : '复制手机配置链接'}</span>
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    点击复制链接发送到手机微信/备忘录并用 Safari 打开，手机会自动填入 Supabase URL 和 Key，只需登录邮箱即可！
-                  </p>
+              {/* 多端登录说明 */}
+              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-100 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                  <Smartphone className="w-4 h-4 text-blue-600" />
+                  <span>多端自动云同步</span>
                 </div>
-              )}
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  已内置云端同步服务，无需任何复杂配置！在手机网页版、Windows 或 Mac 客户端使用同一个邮箱登录，待办与闪念即可秒级双向同步。
+                </p>
+              </div>
 
               {testResult && (
                 <div
@@ -642,35 +630,58 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
         {/* 底部操作栏 */}
         <div className="px-4 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
+            {loggedInEmail && (
+              <button
+                onClick={() => {
+                  onSyncTriggered?.();
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-lg transition-colors flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>立即同步</span>
+                {pendingSyncCount > 0 && (
+                  <span className="px-1.5 py-0.2 bg-amber-100 text-amber-700 rounded-full text-[10px]">
+                    {pendingSyncCount}待传
+                  </span>
+                )}
+              </button>
+            )}
             <button
+              type="button"
               onClick={() => {
-                onSyncTriggered?.();
+                const next = !showAdvanced;
+                setShowAdvanced(next);
+                if (!next) setActiveTab('auth');
               }}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-2 py-1.5 text-[11px] text-slate-400 hover:text-slate-600 transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>立即同步</span>
-              {pendingSyncCount > 0 && (
-                <span className="px-1.5 py-0.2 bg-amber-100 text-amber-700 rounded-full text-[10px]">
-                  {pendingSyncCount}待传
-                </span>
-              )}
+              {showAdvanced ? '收起高级设置' : '自定义服务器'}
             </button>
           </div>
 
           <div className="flex items-center gap-2">
+            {showAdvanced && activeTab === 'config' && (
+              <>
+                <button
+                  onClick={handleTest}
+                  disabled={testing}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                >
+                  {testing ? '测试中...' : '测试连接'}
+                </button>
+                <button
+                  onClick={handleSave}
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-sm shadow-blue-500/20"
+                >
+                  保存连接配置
+                </button>
+              </>
+            )}
             <button
-              onClick={handleTest}
-              disabled={testing}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+              onClick={onClose}
+              className="px-3.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
             >
-              {testing ? '测试中...' : '测试连接'}
-            </button>
-            <button
-              onClick={handleSave}
-              className="px-4 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-sm shadow-blue-500/20"
-            >
-              保存连接配置
+              关闭
             </button>
           </div>
         </div>

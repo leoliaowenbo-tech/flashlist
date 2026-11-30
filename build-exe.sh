@@ -13,6 +13,6 @@ echo "=== 2. 构建前端生产资源与打包 Windows 安装包 ==="
 npm run build:win
 
 echo "=== 3. 同步安装包到项目根目录 ==="
-cp release/闪念清单-Setup-1.0.0.exe ./
+cp release/闪念清单-Setup-2.0.exe ./
 
-echo "=== Windows 安装包构建完成: $PROJECT_DIR/闪念清单-Setup-1.0.0.exe ==="
+echo "=== Windows 安装包构建完成: $PROJECT_DIR/闪念清单-Setup-2.0.exe ==="

@@ -22,7 +22,8 @@ import {
   BookOpen,
   Filter,
   CheckSquare,
-  SunMedium
+  SunMedium,
+  CalendarRange
 } from 'lucide-react';
 import { Task } from '../types';
 import { 
@@ -45,12 +46,14 @@ interface WeeklyReportViewProps {
   tasks: Task[];
   onBackToTasks?: () => void;
   onSwitchToDaily?: () => void;
+  onSwitchToMonthly?: () => void;
 }
 
 export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({ 
   tasks,
   onBackToTasks,
-  onSwitchToDaily
+  onSwitchToDaily,
+  onSwitchToMonthly
 }) => {
   // 当前基准日期与周偏移量 (0: 本周, -1: 上周, 1: 下周)
   const [weekOffset, setWeekOffset] = useState<number>(0);
@@ -287,24 +290,37 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
       <header className="bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 flex items-center justify-between flex-wrap gap-2 shadow-2xs">
         {/* 左侧：标题、徽章与日报/周报切换 */}
         <div className="flex items-center gap-2 shrink-0">
-          {onSwitchToDaily && (
+          {(onSwitchToDaily || onSwitchToMonthly) && (
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 mr-1">
-              <button
-                type="button"
-                onClick={onSwitchToDaily}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
-                title="切换到工作日报"
-              >
-                <SunMedium size={13} className="text-amber-500" />
-                <span>工作日报</span>
-              </button>
+              {onSwitchToDaily && (
+                <button
+                  type="button"
+                  onClick={onSwitchToDaily}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
+                  title="切换到工作日报"
+                >
+                  <SunMedium size={13} className="text-amber-500" />
+                  <span>日报</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-blue-600 shadow-xs"
               >
                 <FileText size={13} className="text-blue-500" />
-                <span>工作周报</span>
+                <span>周报</span>
               </button>
+              {onSwitchToMonthly && (
+                <button
+                  type="button"
+                  onClick={onSwitchToMonthly}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
+                  title="切换到工作月报（按学校智能归并）"
+                >
+                  <CalendarRange size={13} className="text-indigo-500" />
+                  <span>月报</span>
+                </button>
+              )}
             </div>
           )}
           <div className="flex items-center gap-1.5">
@@ -504,9 +520,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
       </div>
 
       {/* 主工作区：左侧结构化分类整理 + 右侧实时周报文本预览 */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden">
         {/* 左侧：结构化板块管理面板 */}
-        <div className={`w-full md:w-[48%] lg:w-[45%] border-r border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden ${
+        <div className={`w-full md:w-[48%] lg:w-[45%] min-h-0 min-w-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden ${
           activeMobileTab === 'organize' ? 'flex' : 'hidden md:flex'
         }`}>
           {/* 左侧头部筛选与统计 */}
@@ -815,7 +831,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
         </div>
 
         {/* 右侧：实时周报预览与全文编辑导出 */}
-        <div className={`flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden ${
+        <div className={`flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden ${
           activeMobileTab === 'preview' ? 'flex' : 'hidden md:flex'
         }`}>
           {/* 预览顶栏控制区 - 单行紧凑高适用性布局 */}
@@ -916,8 +932,8 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                     placeholder="可在此自由调整周报文字..."
                   />
                 ) : (
-                  <div className="flex-1 min-h-0 p-4 overflow-y-auto select-text font-sans">
-                    <pre className="whitespace-pre-wrap font-sans text-xs leading-loose text-slate-800 tracking-normal">
+                  <div className="flex-1 min-h-0 min-w-0 p-4 overflow-y-auto overflow-x-hidden select-text font-sans">
+                    <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-loose text-slate-800 tracking-normal">
                       {editedText}
                     </pre>
                   </div>

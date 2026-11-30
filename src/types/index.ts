@@ -38,8 +38,10 @@ export type ViewCategory =
   | 'today' 
   | 'upcoming' 
   | 'calendar' 
+  | 'report-export'
   | 'daily-report'
   | 'weekly-report'
+  | 'monthly-report'
   | 'list' 
   | 'tag' 
   | 'trash';
