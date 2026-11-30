@@ -9,40 +9,13 @@
  * 5. 最终组装为规范的：[学校名称]《[课程名称]》[完成了什么具体工作]
  */
 
-// 1. 高校实体字典与别名映射表
+// 1. 高校实体字典与别名映射表（保持为空，完全由本地任务文本动态识别，不内置任何真实客户数据）
 export interface SchoolEntity {
   fullName: string;
   aliases: string[];
 }
 
-export const KNOWN_SCHOOLS: SchoolEntity[] = [
-  { fullName: '贵州大学', aliases: ['贵州大学', '贵大', 'GZU'] },
-  { fullName: '贵州理工学院', aliases: ['贵州理工学院', '贵州理工', '贵理工', '贵工'] },
-  { fullName: '贵州民族大学', aliases: ['贵州民族大学', '贵州民大', '贵民大', '民大'] },
-  { fullName: '贵州师范大学', aliases: ['贵州师范大学', '贵州师大', '贵师大', '贵师'] },
-  { fullName: '贵州警察学院', aliases: ['贵州警察学院', '贵州警院', '警院', '警察学院'] },
-  { fullName: '滇池学院', aliases: ['云南大学滇池学院', '滇池学院', '滇池'] },
-  { fullName: '海南医科大学', aliases: ['海南医科大学', '海南医学院', '海医大', '海医'] },
-  { fullName: '贵阳人文科技学院', aliases: ['贵阳人文科技学院', '贵阳人文', '贵人文', '人文科技学院'] },
-  { fullName: '茅台学院', aliases: ['茅台学院', '茅台'] },
-  { fullName: '遵义师范学院', aliases: ['遵义师范学院', '遵义师范', '遵师'] },
-  { fullName: '贵州财经大学', aliases: ['贵州财经大学', '贵州财大', '贵财大', '贵财'] },
-  { fullName: '贵州医科大学', aliases: ['贵州医科大学', '贵医大', '贵医'] },
-  { fullName: '遵义医科大学', aliases: ['遵义医科大学', '遵医大', '遵医'] },
-  { fullName: '贵州中医药大学', aliases: ['贵州中医药大学', '贵中医'] },
-  { fullName: '贵州师范学院', aliases: ['贵州师范学院'] },
-  { fullName: '贵阳学院', aliases: ['贵阳学院'] },
-  { fullName: '贵州商学院', aliases: ['贵州商学院', '贵商'] },
-  { fullName: '铜仁学院', aliases: ['铜仁学院'] },
-  { fullName: '凯里学院', aliases: ['凯里学院'] },
-  { fullName: '安顺学院', aliases: ['安顺学院'] },
-  { fullName: '六盘水师范学院', aliases: ['六盘水师范学院'] },
-  { fullName: '黔南民族师范学院', aliases: ['黔南民族师范学院', '黔南师院'] },
-  { fullName: '兴义民族师范学院', aliases: ['兴义民族师范学院', '兴义师院'] },
-  { fullName: '贵州工程应用技术学院', aliases: ['贵州工程应用技术学院'] },
-  { fullName: '云南大学', aliases: ['云南大学', '云大'] },
-  { fullName: '昆明理工大学', aliases: ['昆明理工大学', '昆工'] },
-];
+export const KNOWN_SCHOOLS: SchoolEntity[] = [];
 
 // 二级学科院系特征正则（避免将高校下属“材料学院/资环学院/化工学院/矿业学院/药学院”误判为独立高校）
 export const SECONDARY_COLLEGE_PATTERN = /^(?:材料|材料科学与工程|资环|资源与环境|资源与环境工程|化工|化学工程|化学与化工|矿业|机械|机械工程|机电|电气|电气工程|土木|土木工程|建筑|建筑与城市规划|计算机|计算机科学与技术|信息|信息工程|大数据|软件|人工智能|数学|数学科学|数统|物理|化学|生物|生命科学|药|药学|基础医|临床医|公共卫生|护理|文法|文学|文传|新闻|传媒|艺术|音乐|美术|设计|体育|外国语|外语|经管|经济|管理|工商管理|公共管理|商|金融|会计|财政|法学|政法|马克思主义|教育|教育科学|教师教育|心理|历史|哲学|社会|旅游|旅游管理|农|农学|林|动物科学|茶|酿酒|酿酒工程|食品|食品科学|轻工|环境|生态|交通|航空|航天|自动化|光电|电子|通信|测绘|地质|能源|动力|冶金|纺织|海洋|国际|继续教育|创新创业|创业)学院$/;
@@ -51,25 +24,11 @@ export function isSecondaryCollegeName(name: string): boolean {
   return SECONDARY_COLLEGE_PATTERN.test(name.trim());
 }
 
-// 2. 常见课程名称词典 (用于未加《》时的课程精准提取，按字数降序优先匹配长课程名)
-export const KNOWN_COURSES = [
-  '中华民族共同体概论', '信息素养与文献检索', '固体废物处理与处置', '大气污染控制工程',
-  '播音主持创作基础', '语文学科教学概论', '王阳明与贵州文化', '现代煤化工技术',
-  '创业理论与实务', '形势与政策实践', '高级英语（一）', '生态文明教育', '生态文明实践',
-  '融合新闻报道', '艺术作品赏析', '葡萄酒工艺学', '环境工程原理', '有机波谱分析',
-  '植物化学保护', '兽医免疫学', '摄影测量学', '金工实习2-1', '选矿自动化',
-  '高分子物理', '环境学概论', '形势与政策', '物理化学1', '电路原理1',
-  '信息素养', '足球英语', '中华礼仪', '化工原理', '物理化学', '分析化学',
-  '高级英语', '基础化学', '大学语文', '创新思维', '数字系统', '机械制图',
-  '环境大亨', '可再生能源', '系统工程', '电路原理', '环境监测', '结构力学',
-  '材料力学', '中华文化', '无机化学', '固态物理', '旅游英语', '大学英语',
-  '线性代数', '材料物理', '工程制图', '药理学', '热学', '力学', '读论文'
-];
+// 2. 常见课程名称词典（保持为空，仅通过《书名号》动态提取）
+export const KNOWN_COURSES: string[] = [];
 
-// 3. 常见教师/负责人列表
-export const KNOWN_TEACHERS = [
-  '于霞老师', '陈燕秀老师', '方宏萍老师', '宣文萍老师', '马先果老师', '赵宇', '黄文健'
-];
+// 3. 常见教师/负责人列表（保持为空，仅通过“xx老师”动态提取）
+export const KNOWN_TEACHERS: string[] = [];
 
 export interface ParsedTaskMetadata {
   school?: string;
@@ -142,7 +101,7 @@ export function extractTaskMetadata(rawTitle: string, rawDesc?: string): ParsedT
     }
   }
 
-  // 5. 检查是否已经是标准规范格式 (如 贵州大学《热学》完成知识切片建设)
+  // 5. 检查是否已经是标准规范格式 (如 示例大学《示例课程》完成知识切片建设)
   const isAlreadyFormatted = /^(?:[\u4e00-\u9fa5]+(?:大学|学院))?《[^》]+》(?:完成|推进|开展|检查|优化|新增|制作|上线|汇报|搭建)/.test(rawTitle.trim())
     || /^完成[\u4e00-\u9fa5]+[0-9]+门课程/.test(rawTitle.trim())
     || /^组织召开/.test(rawTitle.trim())
@@ -243,7 +202,6 @@ export function normalizeActionDescription(
     case 'agent':
       // 智能体建设板块
       if (text.includes('模型') || text.includes('底层') || text.includes('适配')) return '推进智能体底层模型切换与适配';
-      if (text.includes('读论文') || (metadata.teacher && metadata.teacher.includes('于霞'))) return '于霞老师“读论文”特色智能体开发推进';
       if (text.includes('特色') || text.includes('新增') || text.includes('对接') || text.includes('开发')) return '对接并新增开发1个特色智能体';
       if (text.includes('优化') || text.includes('修改') || text.includes('功能')) return '智能体功能优化与修改';
       return '特色智能体需求对接与开发推进';
@@ -322,7 +280,7 @@ export function rephraseTaskToReportLanguage(
   // 2. 规范化动作短语
   const actionPhrase = normalizeActionDescription(sectionId, meta.actionText, meta);
 
-  // 3. 特殊集中/批量排查处理 (如: 完成贵州大学30门课程知识图谱终期验收前集中检查及资源挂载)
+  // 3. 特殊集中/批量排查处理 (如: 完成XX大学10门课程知识图谱集中检查及资源挂载)
   const countMatch = rawTitle.match(/([0-9]+)门课/);
   if (countMatch && meta.school) {
     const count = countMatch[1];

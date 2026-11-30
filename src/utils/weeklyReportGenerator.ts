@@ -174,132 +174,26 @@ export const REPORT_SECTIONS: ReportSectionDef[] = [
 ];
 
 /**
- * 模板示例数据 (根据用户提供的真实业务模板内置)
+ * 通用脱敏模板示例数据（仅供格式参考，不含任何真实业务或个人数据）
  */
 export const TEMPLATE_EXAMPLE_ITEMS: ReportItem[] = [
-  // 售前沟通
   { id: 'ex_pre_1', title: '-售前表格截图:', sectionId: 'presales' },
-
-  // 新建AI课程
-  { id: 'ex_new_1', title: '贵州大学《热学》', sectionId: 'new_courses' },
-  { id: 'ex_new_2', title: '贵州警察学院《足球英语》', sectionId: 'new_courses' },
-  { id: 'ex_new_3', title: '贵州民族大学《中华礼仪》', sectionId: 'new_courses' },
-  { id: 'ex_new_4', title: '贵州理工学院《化工原理》', sectionId: 'new_courses' },
-  { id: 'ex_new_5', title: '贵州理工学院《信息素养与文献检索》', sectionId: 'new_courses' },
-  { id: 'ex_new_6', title: '贵州大学《形势与政策实践》', sectionId: 'new_courses' },
-  { id: 'ex_new_7', title: '贵州师范大学《语文学科教学概论》', sectionId: 'new_courses' },
-  { id: 'ex_new_8', title: '贵州民族大学《物理化学》', sectionId: 'new_courses' },
-  { id: 'ex_new_9', title: '贵州民族大学《分析化学》', sectionId: 'new_courses' },
-  { id: 'ex_new_10', title: '贵州民族大学《现代煤化工技术》', sectionId: 'new_courses' },
-  { id: 'ex_new_11', title: '贵州民族大学《播音主持创作基础》', sectionId: 'new_courses' },
-
-  // 知识图谱建设
-  { id: 'ex_kg_1', title: '贵州理工学院《生态文明教育》检查知识图谱建设进度', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_2', title: '滇池学院《高级英语（一）》完成知识图谱修改', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_3', title: '海南医科大学《基础化学》完成能力图谱建设与汇报', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_4', title: '推进《葡萄酒工艺学》素质图谱及知识点检查与修改', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_5', title: '贵州理工学院《环境学概论》完成思政图谱搭建', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_6', title: '推进赵宇、黄文健图谱建设任务分配与进度跟进', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_7', title: '完成贵州大学30门课程知识图谱终期验收前集中检查及资源挂载', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_8', title: '完成贵州理工学院28门课程知识图谱中期验收前集中检查及资源挂载', sectionId: 'knowledge_graph' },
-  { id: 'ex_kg_9', title: '完成贵阳人文科技学院5门课程知识图谱中期验收前集中检查及资源挂载', sectionId: 'knowledge_graph' },
-
-  // 知识碎片库建设
-  { id: 'ex_ks_1', title: '贵州大学《热学》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_2', title: '《形势与政策实践》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_3', title: '滇池学院《高级英语（一）》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_4', title: '《大气污染控制工程》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_5', title: '《环境工程原理》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_6', title: '《王阳明与贵州文化》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_7', title: '滇池学院《融合新闻报道》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_8', title: '滇池学院《艺术作品赏析》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_9', title: '贵阳人文科技学院《大学语文》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_10', title: '贵阳人文科技学院《创业理论与实务》完成知识切片建设', sectionId: 'knowledge_slices' },
-  { id: 'ex_ks_11', title: '完成全量课程知识切片归档与规范化大整理', sectionId: 'knowledge_slices' },
-
-  // AI工具箱建设
-  { id: 'ex_ai_1', title: '海南医科大学《分析化学》推进教学百宝箱建设', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_2', title: '海南医科大学《基础化学》完成HTML互动应用网页上线', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_3', title: '推进《有机波谱分析》问题引导建设', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_4', title: '推进《数字系统》教学百宝箱优化修改', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_5', title: '贵州理工学院《机械制图》豆秀绿测试工具验证及相关资料推进', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_6', title: '贵州理工学院《环境大亨》互动应用修改、优化及最终版制作', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_7', title: '茅台学院《葡萄酒工艺学》新增制作1个特色教学百宝箱', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_8', title: '贵阳人文科技学院《大学语文》教学百宝箱建设', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_9', title: '提示词工程整体梳理及各提示词任务标准化优化', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_10', title: '完成贵州大学30门课程AI工具箱及教学百宝箱集中审查', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_11', title: '完成贵州理工学院28门课程AI工具箱及教学百宝箱集中审查', sectionId: 'ai_toolbox' },
-  { id: 'ex_ai_12', title: '完成贵阳人文科技学院5门课程AI工具箱及教学百宝箱集中审查', sectionId: 'ai_toolbox' },
-
-  // 数字人建设
-  { id: 'ex_dh_1', title: '滇池学院3门课程汇报数字人问题', sectionId: 'digital_human' },
-  { id: 'ex_dh_2', title: '滇池学院《高级英语（一）》数字人引用及讲稿分Section六处理', sectionId: 'digital_human' },
-  { id: 'ex_dh_3', title: '集中催收未按时提交的数字人讲稿及资料，推进预约录制', sectionId: 'digital_human' },
-  { id: 'ex_dh_4', title: '贵州大学《可再生能源》数字人任务检查', sectionId: 'digital_human' },
-  { id: 'ex_dh_5', title: '贵州大学《中华民族共同体概论》卡通数字人形象设计与制作', sectionId: 'digital_human' },
-  { id: 'ex_dh_6', title: '贵州大学《数字系统》数字人调节与优化', sectionId: 'digital_human' },
-  { id: 'ex_dh_7', title: '贵州理工学院《环境学概论》数字人制作与优化', sectionId: 'digital_human' },
-  { id: 'ex_dh_8', title: '贵州大学《系统工程》数字人制作与新资源引入', sectionId: 'digital_human' },
-  { id: 'ex_dh_9', title: '完成贵州大学30门课程数字人时长集中排查', sectionId: 'digital_human' },
-  { id: 'ex_dh_10', title: '完成贵州理工学院28门课程数字人形象训练及挂载形象，部分课程已完成数字人视频生成', sectionId: 'digital_human' },
-
-  // 智能体建设
-  { id: 'ex_ag_1', title: '推进智能体底层模型切换与适配', sectionId: 'agent' },
-  { id: 'ex_ag_2', title: '贵州理工学院《电路原理1》对接并新增开发1个特色智能体', sectionId: 'agent' },
-  { id: 'ex_ag_3', title: '贵州理工学院《环境监测》新增开发1个特色智能体', sectionId: 'agent' },
-  { id: 'ex_ag_4', title: '贵州理工学院于霞老师“读论文”特色智能体开发推进', sectionId: 'agent' },
-  { id: 'ex_ag_5', title: '贵州大学《系统工程》新增开发1个特色智能体', sectionId: 'agent' },
-  { id: 'ex_ag_6', title: '遵义师范学院《结构力学》智能体功能优化与修改', sectionId: 'agent' },
-  { id: 'ex_ag_7', title: '陈燕秀老师课程特色智能体需求对接与开发推进', sectionId: 'agent' },
-
-  // AI课门户设计
-  { id: 'ex_pt_1', title: '贵州大学多门智慧课程整体门户建设与规范化搭建', sectionId: 'portal' },
-  { id: 'ex_pt_2', title: '贵州理工学院多门智慧课程整体门户建设与规范化搭建', sectionId: 'portal' },
-  { id: 'ex_pt_3', title: '贵阳人文科技学院多门智慧课程整体门户建设与规范化搭建', sectionId: 'portal' },
-
-  // 课程应用相关
-  { id: 'ex_app_1', title: '海南医科大学《分析化学》、《基础化学》新开发功能汇报及应用培训工作坊', sectionId: 'course_application' },
-  { id: 'ex_app_2', title: '滇池学院《高级英语（一）》功能培训、进度汇报与应用推进', sectionId: 'course_application' },
-  { id: 'ex_app_3', title: '贵州民族大学《旅游英语》功能培训与推进', sectionId: 'course_application' },
-  { id: 'ex_app_4', title: '贵州大学《中华民族共同体概论》课程功能培训及教师使用情况预警生成', sectionId: 'course_application' },
-  { id: 'ex_app_5', title: '贵州师范大学数学科学学院教师培训问题解答与培训工作坊召开', sectionId: 'course_application' },
-  { id: 'ex_app_6', title: '贵州理工学院《环境学概论》教师应用培训', sectionId: 'course_application' },
-  { id: 'ex_app_7', title: '海南医科大学《大学英语》整体应用深度推进', sectionId: 'course_application' },
-  { id: 'ex_app_8', title: '马先果老师课程应用推进及需求跟踪', sectionId: 'course_application' },
-
-  // 交付验收
-  { id: 'ex_ac_1', title: '贵州大学30门课程完成终期验收，智慧专业验收延期到十月底', sectionId: 'acceptance' },
-  { id: 'ex_ac_2', title: '贵州理工学院28门课程完成中期验收', sectionId: 'acceptance' },
-  { id: 'ex_ac_3', title: '海南医科大学《基础化学》+《分析化学》完成验收', sectionId: 'acceptance' },
-
-  // 课程成果
+  { id: 'ex_new_1', title: '示例大学《示例课程A》', sectionId: 'new_courses' },
+  { id: 'ex_new_2', title: '示例学院《示例课程B》', sectionId: 'new_courses' },
+  { id: 'ex_kg_1', title: '示例大学《示例课程A》完成知识图谱搭建与修改', sectionId: 'knowledge_graph' },
+  { id: 'ex_kg_2', title: '示例学院《示例课程B》完成能力图谱建设与汇报', sectionId: 'knowledge_graph' },
+  { id: 'ex_ks_1', title: '示例大学《示例课程A》完成知识切片建设', sectionId: 'knowledge_slices' },
+  { id: 'ex_ai_1', title: '示例大学《示例课程A》推进教学百宝箱建设', sectionId: 'ai_toolbox' },
+  { id: 'ex_dh_1', title: '示例大学《示例课程A》数字人制作与优化', sectionId: 'digital_human' },
+  { id: 'ex_ag_1', title: '示例学院《示例课程B》对接并新增开发1个特色智能体', sectionId: 'agent' },
+  { id: 'ex_pt_1', title: '示例大学智慧课程整体门户建设与规范化搭建', sectionId: 'portal' },
+  { id: 'ex_app_1', title: '示例大学《示例课程A》功能培训、进度汇报与应用推进', sectionId: 'course_application' },
+  { id: 'ex_ac_1', title: '示例大学课程完成阶段验收', sectionId: 'acceptance' },
   { id: 'ex_ach_1', title: '-', sectionId: 'course_achievements' },
-
-  // 售后服务及其他工作 - 专业与学科建设
-  { id: 'ex_as_s1', title: '贵州大学“7大学科引擎+4大专业建设”及化工智慧专业进度汇报', sectionId: 'aftersales', subSectionId: 'specialty' },
-  { id: 'ex_as_s2', title: '推进贵州大学、贵州理工学院智慧专业建设、方案检查修改及系主任/课程教师任务分派', sectionId: 'aftersales', subSectionId: 'specialty' },
-  { id: 'ex_as_s3', title: '贵州大学机械工程专业毕业要求录入修正与建设方案修改', sectionId: 'aftersales', subSectionId: 'specialty' },
-  { id: 'ex_as_s4', title: '梳理并填报贵州理工学院3个智慧专业建设进度及工作计划表', sectionId: 'aftersales', subSectionId: 'specialty' },
-
-  // 售后服务及其他工作 - 启动会与统筹对接
-  { id: 'ex_as_k1', title: '组织召开贵州民族大学化学工程学院《材料力学》启动会', sectionId: 'aftersales', subSectionId: 'kickoff' },
-  { id: 'ex_as_k2', title: '组织召开贵州民族大学《中华文化》课程启动会', sectionId: 'aftersales', subSectionId: 'kickoff' },
-  { id: 'ex_as_k3', title: '推进贵州民族大学3门课程集中启动会筹备与召开', sectionId: 'aftersales', subSectionId: 'kickoff' },
-  { id: 'ex_as_k4', title: '贵州师范大学《语文学科教学概论》建课启动准备', sectionId: 'aftersales', subSectionId: 'kickoff' },
-
-  // 售后服务及其他工作 - 日常运营、资源挂载与数据维护
-  { id: 'ex_as_d1', title: '各高校教师及学生名单批量导入与异常排查（贵州师范大学、茅台学院《大学英语》、海南医科大学《基础化学》等）', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d2', title: '处理班级管理异常问题（贵阳人文科技学院创业学院、线性代数等）', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d3', title: '习题库录入、批改规则制定与核查（《机械制图》、《固体废物处理与处置》识图批改规则、《环境监测》、《固态物理》、《生态文明教育》、《旅游英语》、《信息素养》等）', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d4', title: '课程资源挂载与教材上传（《中华礼仪》外链挂载、滇池学院3门课资源及作业挂载、贵理工《环境学概论》、贵师大《语文学科教学概论》、贵人文《大学语文》等）', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d5', title: '海南医科大学《基础化学》论文模块设计与质量检查', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d6', title: '方宏萍老师、宣文萍老师（《无机化学》）、陈燕秀老师等日常教学需求沟通与资料对接', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-  { id: 'ex_as_d7', title: '完成考核量化表设计、数据集制作、大模型方案调整、视频制作及建设进度共享表维护更新', sectionId: 'aftersales', subSectionId: 'daily_ops' },
-
-  // 下周核心工作
-  { id: 'ex_nw_1', title: '贵阳人文科技学院5门课程验收准备', sectionId: 'next_week' },
-  { id: 'ex_nw_2', title: '贵州师范大学12门课程集中启动准备', sectionId: 'next_week' },
-  { id: 'ex_nw_3', title: '离职同事课程对接推进建设进度', sectionId: 'next_week' },
+  { id: 'ex_as_s1', title: '推进示例大学智慧专业建设、方案检查与任务分派', sectionId: 'aftersales', subSectionId: 'specialty' },
+  { id: 'ex_as_k1', title: '组织召开示例学院《示例课程B》启动会', sectionId: 'aftersales', subSectionId: 'kickoff' },
+  { id: 'ex_as_d1', title: '教师及学生名单批量导入与课程资源挂载维护', sectionId: 'aftersales', subSectionId: 'daily_ops' },
+  { id: 'ex_nw_1', title: '示例学院课程验收准备', sectionId: 'next_week' },
 ];
 
 /**

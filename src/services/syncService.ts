@@ -283,12 +283,12 @@ class SyncManager {
 
     this.setStatus('connected');
 
-    const channel = supabase.channel('flashlist_realtime_sync');
+    const channel = supabase.channel(`flashlist_realtime_sync_${user.id}`);
 
     channel
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'tasks' },
+        { event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${user.id}` },
         (payload) => {
           const newRow = payload.new as RemoteTask;
           const oldRow = payload.old as RemoteTask;
@@ -307,7 +307,7 @@ class SyncManager {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'task_lists' },
+        { event: '*', schema: 'public', table: 'task_lists', filter: `user_id=eq.${user.id}` },
         (payload) => {
           const newRow = payload.new as RemoteTaskList;
           const oldRow = payload.old as RemoteTaskList;
@@ -326,7 +326,7 @@ class SyncManager {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'tag_rules' },
+        { event: '*', schema: 'public', table: 'tag_rules', filter: `user_id=eq.${user.id}` },
         async () => {
           await this.pullTagRules();
         }
@@ -384,7 +384,8 @@ class SyncManager {
       // 1. 同步任务分类清单 (Task Lists)
       const { data: remoteListsData, error: listError } = await supabase
         .from('task_lists')
-        .select('*');
+        .select('*')
+        .eq('user_id', userId);
 
       if (listError) throw listError;
 
@@ -433,7 +434,8 @@ class SyncManager {
       // 2. 同步任务 (Tasks)
       const { data: remoteTasksData, error: taskError } = await supabase
         .from('tasks')
-        .select('*');
+        .select('*')
+        .eq('user_id', userId);
 
       if (taskError) throw taskError;
 
@@ -665,7 +667,10 @@ class SyncManager {
       const userId = user?.id || null;
       if (!userId) return;
       const localRules = getTagRules();
-      const { data: remoteData } = await supabase.from('tag_rules').select('*');
+      const { data: remoteData } = await supabase
+        .from('tag_rules')
+        .select('*')
+        .eq('user_id', userId);
 
       if (!remoteData || remoteData.length === 0) {
         const toPush = localRules.map((r) => {
@@ -722,7 +727,12 @@ class SyncManager {
     const supabase = getSupabaseClient();
     if (!supabase) return;
     try {
-      const { data: remoteData } = await supabase.from('tag_rules').select('*');
+      const user = await getCurrentUser();
+      if (!user?.id) return;
+      const { data: remoteData } = await supabase
+        .from('tag_rules')
+        .select('*')
+        .eq('user_id', user.id);
       if (remoteData) {
         const remoteRules: TagRule[] = remoteData.map((r: RemoteTagRule) => ({
           tag: r.tag,

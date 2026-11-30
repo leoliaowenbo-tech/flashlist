@@ -1091,7 +1091,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                       <div className="flex items-center gap-1.5 pt-0.5 min-w-0">
                         <input
                           type="text"
-                          placeholder={`+ 输入如“贵理工《高分子物理》”自动归并...`}
+                          placeholder={`+ 输入如“XX大学《课程名称》”自动归并...`}
                           value={subInputs[sub.id] || ''}
                           onChange={(e) =>
                             setSubInputs({ ...subInputs, [sub.id]: e.target.value })
@@ -1136,7 +1136,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
               <div className="p-3 space-y-2">
                 {reportData.specialtyEntries.length === 0 ? (
                   <div className="text-[11px] text-slate-400 py-1.5 px-2 bg-slate-50 rounded-lg">
-                    暂无智慧专业建设记录，可在下方补充（如：贵州理工学院 材料学院、资环学院、化工学院三大专业建设+专业智能体搭建）
+                    暂无智慧专业建设记录，可在下方补充（如：XX大学 XX学院专业建设+专业智能体搭建）
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -1222,7 +1222,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <div className="flex items-center gap-1.5 pt-1 min-w-0">
                   <input
                     type="text"
-                    placeholder="+ 输入如：贵州大学 矿业学院、机械工程学院专业建设+专业智能体搭建"
+                    placeholder="+ 输入如：XX大学 XX学院专业建设+专业智能体搭建"
                     value={specialtyInput}
                     onChange={(e) => setSpecialtyInput(e.target.value)}
                     onKeyDown={(e) =>
@@ -1262,7 +1262,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
               <div className="p-3 space-y-2">
                 {reportData.engineEntries.length === 0 ? (
                   <div className="text-[11px] text-slate-400 py-1.5 px-2 bg-slate-50 rounded-lg">
-                    暂无学科引擎建设记录，可在下方补充（如：贵州大学机械工程学科引擎建设+学科大模型申报）
+                    暂无学科引擎建设记录，可在下方补充（如：XX大学XX学科引擎建设+学科大模型申报）
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -1346,7 +1346,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <div className="flex items-center gap-1.5 pt-1 min-w-0">
                   <input
                     type="text"
-                    placeholder="+ 输入如：贵州大学机械工程学科引擎建设+学科大模型申报"
+                    placeholder="+ 输入如：XX大学XX学科引擎建设+学科大模型申报"
                     value={engineInput}
                     onChange={(e) => setEngineInput(e.target.value)}
                     onKeyDown={(e) =>

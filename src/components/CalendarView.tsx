@@ -91,10 +91,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const {
     isListening,
     transcript,
+    isWinVoiceTyping,
     error: speechError,
     startListening,
     stopListening,
     resetTranscript,
+    openMicSettings,
   } = useSpeechRecognition((finalText) => {
     setModalTitle((prev) => (prev ? `${prev} ${finalText}` : finalText).trim());
   });
@@ -623,10 +625,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   />
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       if (isListening) {
                         stopListening();
                       } else {
+                        titleInputRef.current?.focus();
                         startListening();
                       }
                     }}
@@ -635,7 +639,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         ? 'bg-red-500 text-white animate-pulse shadow-xs'
                         : 'text-slate-400 hover:text-blue-600 hover:bg-slate-100'
                     }`}
-                    title={isListening ? '点击停止语音录入' : '点击开始语音输入'}
+                    title={isListening ? '点击停止语音录入' : isWinVoiceTyping ? '唤起 Windows 系统语音听写 (Win + H)' : '点击开始语音输入'}
                   >
                     {isListening ? <MicOff size={16} /> : <Mic size={16} />}
                   </button>
@@ -643,13 +647,37 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
                 {/* 语音中状态提示 */}
                 {isListening && (
-                  <div className="mt-1.5 flex items-center gap-1.5 text-xs text-red-600 bg-red-50 px-2.5 py-1 rounded-lg">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                    <span>正在倾听您的语音，请说话...</span>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-red-600 bg-red-50 px-2.5 py-1 rounded-lg">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping shrink-0" />
+                      <span className="truncate">
+                        {isWinVoiceTyping ? '已唤起 Windows 语音听写 (Win + H)，请直接说话...' : '正在倾听您的语音，请说话...'}
+                      </span>
+                    </div>
+                    {isWinVoiceTyping && (
+                      <button
+                        type="button"
+                        onClick={openMicSettings}
+                        className="text-[11px] underline shrink-0"
+                      >
+                        麦克风设置
+                      </button>
+                    )}
                   </div>
                 )}
                 {speechError && (
-                  <p className="mt-1 text-[11px] text-red-500">{speechError}</p>
+                  <div className="mt-1 text-[11px] text-red-500 flex items-center justify-between gap-2">
+                    <span>{speechError}</span>
+                    {isWinVoiceTyping && (
+                      <button
+                        type="button"
+                        onClick={openMicSettings}
+                        className="underline shrink-0"
+                      >
+                        打开系统麦克风设置
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 

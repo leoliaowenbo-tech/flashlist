@@ -152,8 +152,8 @@ export const MONTHLY_SUBSECTIONS: MonthlySubSectionDef[] = [
 export interface SchoolCourseGroup {
   id: string;
   subSectionId: MonthlySubSectionId;
-  school: string;          // 标准高校全称，如 "贵州理工学院"
-  courses: string[];       // 去重后的课程名称列表（不含书名号），如 ["高分子物理", "物理化学1"]
+  school: string;          // 标准高校全称，如 "示例大学"
+  courses: string[];       // 去重后的课程名称列表（不含书名号），如 ["示例课程A", "示例课程B"]
   notes: string[];         // 非纯课程枚举的补充说明（如培训答疑描述、无具体课名的批量排查）
   customLine?: string;     // 若用户手动编辑整行文本，优先使用
   sourceTaskIds: string[]; // 关联的原始任务 ID
@@ -165,8 +165,8 @@ export interface SchoolCourseGroup {
 export interface SchoolSummaryEntry {
   id: string;
   sectionId: 'smart_specialty' | 'discipline_engine';
-  school: string;          // 标准高校全称，如 "贵州理工学院"
-  content: string;         // 聚合后的建设内容，如 "材料学院、资环学院、化工学院三大专业建设+专业智能体搭建"
+  school: string;          // 标准高校全称，如 "示例大学"
+  content: string;         // 聚合后的建设内容，如 "某学院专业建设+专业智能体搭建"
   sourceTaskIds: string[];
 }
 
@@ -181,201 +181,62 @@ export interface MonthlyReportData {
 }
 
 /**
- * 用户提供的真实月报填写案例（用于一键预览演示与格式核对）
+ * 通用脱敏月报填写案例（仅供格式演示，不含任何真实业务或个人数据）
  */
 export const MONTHLY_EXAMPLE_DATA: MonthlyReportData = {
   subSectionTitleOverrides: {
     agent: '智能体建设',
   },
   courseGroups: [
-    // （1）23门课程图谱建设
+    // （1）课程图谱建设示例
     {
       id: 'mex_kg_1',
       subSectionId: 'kg',
-      school: '贵州理工学院',
-      courses: ['高分子物理', '物理化学1', '环境监测', '固体废物处理与处置', '环境学概论', '生态文明实践', '生态文明教育', '化工原理'],
+      school: '示例理工大学',
+      courses: ['示例课程A', '示例课程B', '示例课程C'],
       notes: [],
       sourceTaskIds: [],
     },
     {
       id: 'mex_kg_2',
       subSectionId: 'kg',
-      school: '贵阳人文科技学院',
-      courses: ['创业理论与实务', '创新思维', '大学语文'],
+      school: '示例人文学院',
+      courses: ['示例课程D', '示例课程E'],
       notes: [],
       sourceTaskIds: [],
     },
-    {
-      id: 'mex_kg_3',
-      subSectionId: 'kg',
-      school: '贵州民族大学',
-      courses: ['旅游英语', '中华礼仪', '物理化学', '分析化学', '现代煤化工技术', '播音主持创作基础'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_kg_4',
-      subSectionId: 'kg',
-      school: '贵州警察学院',
-      courses: ['足球英语'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_kg_5',
-      subSectionId: 'kg',
-      school: '滇池学院',
-      courses: ['高级英语（一）', '融合新闻报道', '艺术作品赏析'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_kg_6',
-      subSectionId: 'kg',
-      school: '遵义师范学院',
-      courses: ['结构力学'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_kg_7',
-      subSectionId: 'kg',
-      school: '茅台学院',
-      courses: ['大学英语'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-
-    // （2）23门课程AI工具箱及教学百宝箱建设
+    // （2）AI工具箱及教学百宝箱建设示例
     {
       id: 'mex_tb_1',
       subSectionId: 'toolbox',
-      school: '贵州理工学院',
-      courses: ['高分子物理', '物理化学1', '环境监测', '固体废物处理与处置', '环境学概论', '生态文明实践', '生态文明教育', '化工原理'],
+      school: '示例理工大学',
+      courses: ['示例课程A', '示例课程B', '示例课程C'],
       notes: [],
       sourceTaskIds: [],
     },
     {
       id: 'mex_tb_2',
       subSectionId: 'toolbox',
-      school: '贵阳人文科技学院',
-      courses: ['创业理论与实务', '创新思维', '大学语文'],
+      school: '示例人文学院',
+      courses: ['示例课程D', '示例课程E'],
       notes: [],
       sourceTaskIds: [],
     },
-    {
-      id: 'mex_tb_3',
-      subSectionId: 'toolbox',
-      school: '贵州民族大学',
-      courses: ['旅游英语', '中华礼仪', '物理化学', '分析化学', '现代煤化工技术', '播音主持创作基础'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_tb_4',
-      subSectionId: 'toolbox',
-      school: '贵州警察学院',
-      courses: ['足球英语'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_tb_5',
-      subSectionId: 'toolbox',
-      school: '滇池学院',
-      courses: ['高级英语（一）', '融合新闻报道', '艺术作品赏析'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_tb_6',
-      subSectionId: 'toolbox',
-      school: '遵义师范学院',
-      courses: ['结构力学'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_tb_7',
-      subSectionId: 'toolbox',
-      school: '茅台学院',
-      courses: ['大学英语'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-
-    // （3）19门课程数字人
+    // （3）数字人建设示例
     {
       id: 'mex_dh_1',
       subSectionId: 'digital_human',
-      school: '贵州大学',
-      courses: ['金工实习2-1', '药理学', '植物化学保护', '可再生能源', '系统工程', '兽医免疫学', '物理化学', '摄影测量学', '力学', '热学', '选矿自动化', '无机化学'],
+      school: '示例大学',
+      courses: ['示例课程F', '示例课程G'],
       notes: [],
       sourceTaskIds: [],
     },
-    {
-      id: 'mex_dh_2',
-      subSectionId: 'digital_human',
-      school: '滇池学院',
-      courses: ['高级英语（一）', '融合新闻报道', '艺术作品赏析'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_dh_3',
-      subSectionId: 'digital_human',
-      school: '贵州理工学院',
-      courses: ['高分子物理', '环境学概论', '物理化学1', '生态文明教育'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-
-    // （4）智能体建设
+    // （4）智能体建设示例
     {
       id: 'mex_ag_1',
       subSectionId: 'agent',
-      school: '贵州理工学院',
-      courses: ['高分子物理', '物理化学1', '环境监测', '固体废物处理与处置', '环境学概论', '生态文明实践', '生态文明教育', '化工原理'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_ag_2',
-      subSectionId: 'agent',
-      school: '贵阳人文科技学院',
-      courses: ['创业理论与实务', '创新思维', '大学语文'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_ag_3',
-      subSectionId: 'agent',
-      school: '贵州民族大学',
-      courses: ['旅游英语', '中华礼仪', '物理化学', '分析化学', '现代煤化工技术', '播音主持创作基础'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_ag_4',
-      subSectionId: 'agent',
-      school: '贵州警察学院',
-      courses: ['足球英语'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_ag_5',
-      subSectionId: 'agent',
-      school: '滇池学院',
-      courses: ['高级英语（一）', '融合新闻报道', '艺术作品赏析'],
-      notes: [],
-      sourceTaskIds: [],
-    },
-    {
-      id: 'mex_ag_6',
-      subSectionId: 'agent',
-      school: '遵义师范学院',
-      courses: ['结构力学'],
+      school: '示例理工大学',
+      courses: ['示例课程A', '示例课程B'],
       notes: [],
       sourceTaskIds: [],
     },
@@ -384,15 +245,15 @@ export const MONTHLY_EXAMPLE_DATA: MonthlyReportData = {
     {
       id: 'mex_sp_1',
       sectionId: 'smart_specialty',
-      school: '贵州理工学院',
+      school: '示例理工大学',
       content: '材料学院、资环学院、化工学院三大专业建设+专业智能体搭建',
       sourceTaskIds: [],
     },
     {
       id: 'mex_sp_2',
       sectionId: 'smart_specialty',
-      school: '贵州大学',
-      content: '矿业学院、机械工程学院专业建设+专业智能体搭建',
+      school: '示例大学',
+      content: '机械工程学院专业建设+专业智能体搭建',
       sourceTaskIds: [],
     },
   ],
@@ -400,7 +261,7 @@ export const MONTHLY_EXAMPLE_DATA: MonthlyReportData = {
     {
       id: 'mex_eng_1',
       sectionId: 'discipline_engine',
-      school: '贵州大学',
+      school: '示例大学',
       content: '机械工程学科引擎建设+学科大模型申报',
       sourceTaskIds: [],
     },
@@ -645,12 +506,7 @@ export function buildCourseToSchoolMap(
     schoolVotes.set(school, (schoolVotes.get(school) || 0) + weight);
   };
 
-  // 先注入案例已知高频课程与高校基准（最低权重 1，任何真实任务权重 >= 2 都会覆盖它）
-  for (const g of MONTHLY_EXAMPLE_DATA.courseGroups) {
-    for (const c of g.courses) {
-      recordVote(normalizeCourseName(c), g.school, 1);
-    }
-  }
+  // 仅从用户自己的本地历史任务学习「课程 -> 高校」映射，不注入任何预置案例データ
 
   // 扫描用户全部任务标题（仅读 title，避免把 task.desc 里的长篇方案/会议纪要污染课程归属表）
   for (const task of allTasks) {
@@ -1492,8 +1348,8 @@ export function generateAIPromptWithRawTasks(
   return `你是一个高校智慧课程与AI教学项目月报整理助手。请根据我提供的【${periodLabel} 原始工作任务清单】（共 ${tasks.length} 条），严格按照下面的【月报模版】和【填写案例格式】帮我归纳整理成一份完整、准确、去重后的工作月报。
 
 整理要求：
-1. 同一高校在同一建设模块下的多门课程，请合并为一行：高校全称《课程1》《课程2》...，并自动统计该模块去重后的总门数（如“23门课程图谱建设”）。
-2. 部分任务可能只写了课程名或简称（如贵理工=贵州理工学院、贵大=贵州大学、民大=贵州民族大学、海医=海南医科大学、贵人文=贵阳人文科技学院、滇池=滇池学院），请结合上下文补全高校全称并归并。
+1. 同一高校在同一建设模块下的多门课程，请合并为一行：高校全称《课程1》《课程2》...，并自动统计该模块去重后的总门数（如“10门课程图谱建设”）。
+2. 部分任务可能只写了课程名或简称，请结合上下文补全高校全称并归并。
 3. 自动过滤内部周会、权限沟通、个人杂事等非对外建设成果，只保留有效业务产出。
 4. 若某个子模块本月无内容，可跳过或按模版顺延序号。
 
@@ -1512,14 +1368,15 @@ export function generateAIPromptWithRawTasks(
 
 【输出格式参考案例】
 1. AI课程内容建设
-（1）23门课程图谱建设
-贵州理工学院《高分子物理》《物理化学1》《环境监测》...
-（2）23门课程AI工具箱及教学百宝箱建设
+（1）5门课程图谱建设
+示例理工大学《示例课程A》《示例课程B》《示例课程C》
+示例人文学院《示例课程D》《示例课程E》
+（2）5门课程AI工具箱及教学百宝箱建设
 ...
 2. 智慧专业建设
-贵州理工学院 材料学院、资环学院、化工学院三大专业建设+专业智能体搭建
+示例理工大学 材料学院、资环学院、化工学院三大专业建设+专业智能体搭建
 3. 学科引擎建设
-贵州大学机械工程学科引擎建设+学科大模型申报
+示例大学机械工程学科引擎建设+学科大模型申报
 
 【${periodLabel} 原始工作任务清单（共 ${tasks.length} 条）】
 ${taskLines.length > 0 ? taskLines.join('\n') : '（该时间段内暂无任务记录）'}`;

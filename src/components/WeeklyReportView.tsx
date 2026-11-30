@@ -569,13 +569,13 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                   onClick={() => handleChangeWeekOffset(0)}
                   className="px-2.5 py-1 bg-white hover:bg-blue-600 hover:text-white border border-amber-200 rounded-lg text-blue-700 font-medium transition-colors shadow-2xs"
                 >
-                  本周 (10/12~10/18 · 60项)
+                  返回本周
                 </button>
                 <button
                   onClick={() => handleChangeWeekOffset(-1)}
                   className="px-2.5 py-1 bg-white hover:bg-blue-600 hover:text-white border border-amber-200 rounded-lg text-blue-700 font-medium transition-colors shadow-2xs"
                 >
-                  上周 (10/05~10/11 · 13项)
+                  查看上周
                 </button>
               </div>
             </div>

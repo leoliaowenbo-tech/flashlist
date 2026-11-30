@@ -1,8 +1,101 @@
-const { app, BrowserWindow, shell, Menu } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, ipcMain } = require('electron');
 const path = require('path');
+const { execFile } = require('child_process');
 
 // 设置 Windows 任务栏应用标识与分组 (App User Model ID)
 app.setAppUserModelId('com.flashlist.desktop');
+
+// 在 Windows 上通过系统原生 Win+H 唤起微软神经语音听写（支持中文离线/在线高准确度识别，不依赖 Google 服务）
+function triggerWindowsVoiceTyping() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') {
+      resolve({ success: false, message: '仅支持 Windows 系统' });
+      return;
+    }
+
+    const psScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public class FlashListWinVoice {
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  public static void TriggerWinH() {
+    const byte VK_LWIN = 0x5B;
+    const byte VK_H = 0x48;
+    const uint KEYEVENTF_KEYUP = 0x0002;
+    try {
+      keybd_event(VK_LWIN, 0, 0, UIntPtr.Zero);
+      Thread.Sleep(25);
+      keybd_event(VK_H, 0, 0, UIntPtr.Zero);
+      Thread.Sleep(45);
+    } finally {
+      keybd_event(VK_H, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+      Thread.Sleep(25);
+      keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+  }
+}
+"@
+[FlashListWinVoice]::TriggerWinH()
+`;
+
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
+      { windowsHide: true, timeout: 8000 },
+      (err) => {
+        if (err) {
+          resolve({
+            success: false,
+            message: '未能自动唤起系统语音听写，请直接按键盘 Win + H 键开启语音输入',
+          });
+        } else {
+          resolve({ success: true });
+        }
+      }
+    );
+  });
+}
+
+// 配置麦克风与媒体权限自动授权，解决 Electron 默认拒绝麦克风/语音权限的问题
+function setupMediaPermissions() {
+  const allowedPermissions = new Set([
+    'media',
+    'audioCapture',
+    'microphone',
+    'speech-recognition',
+    'clipboard-read',
+    'clipboard-sanitized-write',
+  ]);
+
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return allowedPermissions.has(permission);
+  });
+
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(allowedPermissions.has(permission));
+  });
+}
+
+// 注册 Windows 语音听写与系统麦克风设置 IPC
+ipcMain.handle('speech:trigger-win-voice-typing', async () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+  await new Promise((r) => setTimeout(r, 80));
+  return triggerWindowsVoiceTyping();
+});
+
+ipcMain.handle('speech:open-mic-settings', async () => {
+  if (process.platform === 'win32') {
+    await shell.openExternal('ms-settings:privacy-microphone');
+    return true;
+  }
+  return false;
+});
 
 // 单实例锁：确保不会重复启动多个应用窗口
 const gotTheLock = app.requestSingleInstanceLock();
@@ -19,6 +112,7 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
+    setupMediaPermissions();
     createWindow();
 
     app.on('activate', () => {

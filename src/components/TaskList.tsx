@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Check, 
   Plus, 
@@ -170,14 +170,18 @@ export const TaskListSection: React.FC<TaskListProps> = ({
     }
   }, [currentView, currentListId]);
 
+  const quickInputRef = useRef<HTMLInputElement>(null);
+
   // 语音识别集成
   const {
     isListening,
     transcript,
+    isWinVoiceTyping,
     error: speechError,
     startListening,
     stopListening,
     resetTranscript,
+    openMicSettings,
   } = useSpeechRecognition((finalText) => {
     setQuickTitle(prev => (prev ? `${prev} ${finalText}` : finalText).trim());
   });
@@ -693,6 +697,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
           <div className="flex items-center gap-2">
             <Plus size={18} className="text-blue-600 shrink-0" />
             <input
+              ref={quickInputRef}
               type="text"
               placeholder={isListening ? "正在倾听中，请说话..." : "输入闪念待办，支持自动识别时间与标签..."}
               value={quickTitle}
@@ -721,11 +726,13 @@ export const TaskListSection: React.FC<TaskListProps> = ({
             {/* 语音识别麦克风按钮 */}
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 if (isListening) {
                   stopListening();
                 } else {
                   setInputExpanded(true);
+                  quickInputRef.current?.focus();
                   startListening();
                 }
               }}
@@ -734,7 +741,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
                   ? 'bg-red-500 text-white animate-pulse shadow-md ring-2 ring-red-300'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
               }`}
-              title={isListening ? "点击停止录音" : "点击语音输入任务"}
+              title={isListening ? "点击停止录音" : isWinVoiceTyping ? "唤起 Windows 系统语音听写 (Win + H)" : "点击语音输入任务"}
             >
               {isListening ? (
                 <>
@@ -752,21 +759,45 @@ export const TaskListSection: React.FC<TaskListProps> = ({
 
           {/* 语音录制提示 */}
           {isListening && (
-            <div className="mt-2.5 p-2 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between text-xs text-red-700 animate-in fade-in">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                <span className="font-semibold">麦克风收音中：</span>
-                <span className="text-red-900 font-mono">
-                  {transcript || '请直接说出任务及时间，如“下周三下午3点开会”...'}
+            <div className="mt-2.5 p-2 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between gap-2 text-xs text-red-700 animate-in fade-in flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping shrink-0" />
+                <span className="font-semibold shrink-0">
+                  {isWinVoiceTyping ? 'Windows 语音听写已唤起：' : '麦克风收音中：'}
+                </span>
+                <span className="text-red-900 font-mono truncate">
+                  {isWinVoiceTyping
+                    ? '请直接对着麦克风说话（快捷键 Win + H），识别文字将自动输入上方输入框'
+                    : transcript || '请直接说出任务及时间，如“下周三下午3点开会”...'}
                 </span>
               </div>
-              <span className="text-[11px] text-red-500 font-medium">说完了点击停止或回车</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {isWinVoiceTyping && (
+                  <button
+                    type="button"
+                    onClick={openMicSettings}
+                    className="text-[11px] px-2 py-0.5 rounded bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors"
+                  >
+                    检查麦克风权限
+                  </button>
+                )}
+                <span className="text-[11px] text-red-500 font-medium">说完了点击停止或回车</span>
+              </div>
             </div>
           )}
 
           {speechError && (
-            <div className="mt-2 text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200">
-              ⚠️ {speechError}
+            <div className="mt-2 text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center justify-between gap-2 flex-wrap">
+              <span>⚠️ {speechError}</span>
+              {isWinVoiceTyping && (
+                <button
+                  type="button"
+                  onClick={openMicSettings}
+                  className="text-[11px] px-2 py-0.5 rounded bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 transition-colors shrink-0"
+                >
+                  打开系统麦克风设置
+                </button>
+              )}
             </div>
           )}
 

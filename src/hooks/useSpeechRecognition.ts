@@ -4,6 +4,12 @@ declare global {
   interface Window {
     SpeechRecognition: any;
     webkitSpeechRecognition: any;
+    electronAPI?: {
+      isElectron: boolean;
+      platform: string;
+      triggerWinVoiceTyping?: () => Promise<{ success: boolean; message?: string }>;
+      openMicSettings?: () => Promise<boolean>;
+    };
     webkit?: {
       messageHandlers?: {
         nativeSpeech?: {
@@ -20,10 +26,12 @@ export interface UseSpeechRecognitionReturn {
   isListening: boolean;
   transcript: string;
   isSupported: boolean;
+  isWinVoiceTyping: boolean;
   error: string | null;
   startListening: () => void;
   stopListening: () => void;
   resetTranscript: () => void;
+  openMicSettings: () => void;
 }
 
 export function useSpeechRecognition(onFinalTranscript?: (text: string) => void): UseSpeechRecognitionReturn {
@@ -32,13 +40,19 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
   const [error, setError] = useState<string | null>(null);
   const webRecognitionRef = useRef<any>(null);
 
-  const isNativeMacApp = typeof window !== 'undefined' && 
-    !!window.webkit?.messageHandlers?.nativeSpeech;
+  const isNativeMacApp =
+    typeof window !== 'undefined' &&
+    Boolean(window.webkit?.messageHandlers?.nativeSpeech);
 
-  const isBrowserSupported = typeof window !== 'undefined' && 
-    !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const isWinElectron =
+    typeof window !== 'undefined' &&
+    Boolean(window.electronAPI?.isElectron && window.electronAPI?.platform === 'win32');
 
-  const isSupported = isNativeMacApp || isBrowserSupported;
+  const isBrowserSupported =
+    typeof window !== 'undefined' &&
+    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const isSupported = isNativeMacApp || isWinElectron || isBrowserSupported;
 
   useEffect(() => {
     window.onNativeSpeechResult = (text: string, isFinal: boolean) => {
@@ -64,7 +78,8 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
   }, [onFinalTranscript]);
 
   useEffect(() => {
-    if (isNativeMacApp || !isBrowserSupported) return;
+    // macOS 原生 App 与 Windows Electron 均走系统原生语音，不启用依赖 Google 的 Web Speech API
+    if (isNativeMacApp || isWinElectron || !isBrowserSupported) return;
 
     const SpeechRecognitionConstructor = window.SpeechRecognition || window.webkitSpeechRecognition;
     const recognition = new SpeechRecognitionConstructor();
@@ -101,7 +116,13 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
 
     recognition.onerror = (event: any) => {
       if (event.error === 'not-allowed') {
-        setError('麦克风权限未开启，请在系统设置中允许使用麦克风');
+        setError('麦克风权限未开启，请在系统或浏览器设置中允许使用麦克风');
+      } else if (event.error === 'audio-capture') {
+        setError('未检测到可用麦克风设备，请检查麦克风连接与系统设置');
+      } else if (event.error === 'network') {
+        setError('浏览器语音服务连接失败（国内建议使用 Edge 浏览器，或按 Win + H 使用系统语音听写）');
+      } else if (event.error === 'service-not-allowed') {
+        setError('当前环境限制了浏览器语音服务，请按 Win + H 使用系统原生语音听写');
       } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
         setError(`语音提示: ${event.error}`);
       }
@@ -119,7 +140,7 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
         webRecognitionRef.current.abort();
       }
     };
-  }, [isNativeMacApp, isBrowserSupported, onFinalTranscript]);
+  }, [isNativeMacApp, isWinElectron, isBrowserSupported, onFinalTranscript]);
 
   const startListening = useCallback(() => {
     setError(null);
@@ -136,6 +157,27 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
       return;
     }
 
+    if (isWinElectron) {
+      const trigger = window.electronAPI?.triggerWinVoiceTyping;
+      if (!trigger) {
+        setError('请按键盘 Win + H 键开启 Windows 系统语音听写');
+        setIsListening(false);
+        return;
+      }
+      trigger()
+        .then((res) => {
+          if (!res?.success) {
+            setError(res?.message || '请直接按键盘 Win + H 开启 Windows 语音听写');
+            setIsListening(false);
+          }
+        })
+        .catch(() => {
+          setError('请直接按键盘 Win + H 开启 Windows 语音听写');
+          setIsListening(false);
+        });
+      return;
+    }
+
     if (isBrowserSupported) {
       try {
         webRecognitionRef.current?.start();
@@ -143,10 +185,10 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
         console.warn('Web speech error', e);
       }
     } else {
-      setError('当前环境不支持语音识别');
+      setError('当前环境不支持语音识别，可按 Win + H 使用系统语音听写');
       setIsListening(false);
     }
-  }, [isNativeMacApp, isBrowserSupported]);
+  }, [isNativeMacApp, isWinElectron, isBrowserSupported]);
 
   const stopListening = useCallback(() => {
     setIsListening(false);
@@ -160,6 +202,11 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
       return;
     }
 
+    if (isWinElectron) {
+      // Windows 语音听写条支持点击关闭或按 Esc 退出，这里直接重置前端状态
+      return;
+    }
+
     if (webRecognitionRef.current) {
       try {
         webRecognitionRef.current.stop();
@@ -167,19 +214,25 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
         console.warn('Web speech stop error', e);
       }
     }
-  }, [isNativeMacApp]);
+  }, [isNativeMacApp, isWinElectron]);
 
   const resetTranscript = useCallback(() => {
     setTranscript('');
+  }, []);
+
+  const openMicSettings = useCallback(() => {
+    window.electronAPI?.openMicSettings?.();
   }, []);
 
   return {
     isListening,
     transcript,
     isSupported,
+    isWinVoiceTyping: isWinElectron,
     error,
     startListening,
     stopListening,
     resetTranscript,
+    openMicSettings,
   };
 }
