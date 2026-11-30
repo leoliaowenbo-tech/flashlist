@@ -19,8 +19,16 @@ rm -rf "$BUILD_DIR" "$OUTPUT_DMG"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
-echo "=== 3. 编译原生 Swift 启动器 (兼容 macOS 14+) ==="
-swiftc -O -target arm64-apple-macos14.0 src-mac/main.swift -o "$APP_BUNDLE/Contents/MacOS/$EXE_NAME"
+echo "=== 3. 编译原生 Swift 启动器 (优先构建 Universal arm64 + x86_64) ==="
+swiftc -O -target arm64-apple-macos11.0 src-mac/main.swift -o "$BUILD_DIR/${EXE_NAME}_arm64"
+if swiftc -O -target x86_64-apple-macos13.0 src-mac/main.swift -o "$BUILD_DIR/${EXE_NAME}_x86_64" 2>/dev/null; then
+    echo ">>> 已生成 Universal 通用二进制 (arm64 + x86_64)"
+    lipo -create "$BUILD_DIR/${EXE_NAME}_arm64" "$BUILD_DIR/${EXE_NAME}_x86_64" -output "$APP_BUNDLE/Contents/MacOS/$EXE_NAME"
+    rm -f "$BUILD_DIR/${EXE_NAME}_arm64" "$BUILD_DIR/${EXE_NAME}_x86_64"
+else
+    echo ">>> 当前系统 SDK 不含 x86_64 链接库，回退为 Apple Silicon 原生二进制 (arm64, 兼容 macOS 11+)"
+    mv "$BUILD_DIR/${EXE_NAME}_arm64" "$APP_BUNDLE/Contents/MacOS/$EXE_NAME"
+fi
 
 echo "=== 4. 拷贝资源与配置 ==="
 cp "src-mac/Info.plist" "$APP_BUNDLE/Contents/Info.plist"

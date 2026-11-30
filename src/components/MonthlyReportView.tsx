@@ -47,7 +47,8 @@ import {
   generateRawTasksTXT,
 } from '../utils/monthlyReportGenerator';
 import { downloadReportFile } from '../utils/weeklyReportGenerator';
-import { format, subMonths, parseISO, startOfDay, endOfDay } from 'date-fns';
+import { printCurrentReport } from '../utils/clipboardAndExport';
+import { format, subMonths, parseISO, startOfDay, endOfDay, isValid } from 'date-fns';
 
 interface MonthlyReportViewProps {
   tasks: Task[];
@@ -94,6 +95,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
   // 自由编辑预览状态
   const [isDirectEditing, setIsDirectEditing] = useState<boolean>(false);
+  const [hasManualEdits, setHasManualEdits] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>('');
   const [activeMobileTab, setActiveMobileTab] = useState<'organize' | 'preview'>('preview');
 
@@ -146,12 +148,14 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       try {
         const s = startOfDay(parseISO(customStart));
         const e = endOfDay(parseISO(customEnd));
-        return {
-          start: s,
-          end: e,
-          displayLabel: `自定义区间 (${customStart} ~ ${customEnd})`,
-          shortLabel: `${customStart}_至_${customEnd}`,
-        };
+        if (isValid(s) && isValid(e)) {
+          return {
+            start: s,
+            end: e,
+            displayLabel: `自定义区间 (${customStart} ~ ${customEnd})`,
+            shortLabel: `${customStart}_至_${customEnd}`,
+          };
+        }
       } catch {
         // fallback to monthOffset
       }
@@ -173,6 +177,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     });
     setReportData(aggregated);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
     setIsExampleMode(false);
   };
 
@@ -185,19 +190,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     currentMonthInfo.end.getTime(),
     includeCompleted,
     includeDue,
-    tasks.length,
+    tasks,
   ]);
 
-  // 联动生成右侧预览文本
+  // 联动生成右侧预览文本（退出自由编辑时保留手动改动）
   useEffect(() => {
-    if (!isDirectEditing) {
+    if (!hasManualEdits) {
       const text = generateMonthlyReportContent(reportData, {
         mode: formatMode,
         showCourseCount,
       });
       setEditedText(text);
     }
-  }, [reportData, formatMode, showCourseCount, isDirectEditing]);
+  }, [reportData, formatMode, showCourseCount, hasManualEdits]);
 
   // 切换月份
   const handleChangeMonthOffset = (newOffset: number) => {
@@ -210,13 +215,14 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     }
   };
 
-  // 一键载入用户真实填写案例（使用 structuredClone 深拷贝，防止编辑污染常量）
+  // 一键载入标准实填案例（使用 structuredClone 深拷贝，防止编辑污染常量）
   const handleLoadExample = () => {
     setIsExampleMode(true);
     setReportData(structuredClone(MONTHLY_EXAMPLE_DATA));
     setFormatMode('compact_filled');
     setShowCourseCount(true);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
     showToast('已载入月报标准实填案例（按高校自动归并演示）');
   };
 
@@ -263,6 +269,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
     setSubInputs((prev) => ({ ...prev, [subId]: '' }));
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 移除某学校下的单门课程（若该校已无课程且无备注则移除整行）
@@ -282,6 +289,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       return { ...prev, courseGroups: nextGroups };
     });
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 删除整个学校条目
@@ -291,6 +299,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       courseGroups: prev.courseGroups.filter((g) => g.id !== groupId),
     }));
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 保存第一部分学校整行自定义编辑（同时尝试重新解析学校与《课程》保持门数统计准确）
@@ -320,6 +329,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     setEditingGroupId(null);
     setEditingGroupLine('');
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 添加第 2 部分（智慧专业）或第 3 部分（学科引擎）条目
@@ -352,6 +362,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     if (sectionId === 'smart_specialty') setSpecialtyInput('');
     else setEngineInput('');
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   const handleDeleteSummaryEntry = (
@@ -371,6 +382,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       };
     });
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   const handleSaveSummaryEdit = (
@@ -397,13 +409,15 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     }
     setEditingSummaryId(null);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 一键复制（无焦点丢失、无禁用态锁死、带屏幕阅读器实时状态播报）
   const handleCopy = async () => {
-    const textToCopy = isDirectEditing
-      ? editedText
-      : generateMonthlyReportContent(reportData, { mode: formatMode, showCourseCount });
+    const textToCopy =
+      hasManualEdits || isDirectEditing
+        ? editedText
+        : generateMonthlyReportContent(reportData, { mode: formatMode, showCourseCount });
 
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     const ok = await copyMonthlyReportToClipboard(textToCopy);
@@ -433,7 +447,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     const content =
       ext === 'md'
         ? generateMonthlyReportContent(reportData, { mode: 'markdown', showCourseCount })
-        : isDirectEditing
+        : hasManualEdits || isDirectEditing
         ? editedText
         : generateMonthlyReportContent(reportData, { mode: formatMode, showCourseCount });
 
@@ -538,9 +552,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden text-slate-800 relative">
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden text-slate-800 relative print:overflow-visible print:bg-white">
       {/* 顶部工具与周期导航栏 */}
-      <header className="bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 flex items-center justify-between flex-wrap gap-1.5 shadow-2xs min-w-0">
+      <header className="bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 flex items-center justify-between flex-wrap gap-1.5 shadow-2xs min-w-0 print:hidden">
         {/* 左侧：日报 / 周报 / 月报 一体化切换器 */}
         <div className="flex items-center gap-2 shrink-0">
           {(onSwitchToDaily || onSwitchToWeekly) && (
@@ -613,6 +627,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
               className="bg-white border border-slate-200 text-xs font-medium text-slate-800 rounded-lg px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-2xs cursor-pointer max-w-[145px] truncate"
               title="选择需要汇总的月份"
             >
+              {!useCustomRange && !availableMonths.some((m) => m.offset === monthOffset) && (
+                <option value={monthOffset}>{currentMonthInfo.displayLabel}</option>
+              )}
               {availableMonths.map((m) => (
                 <option key={m.offset} value={m.offset}>
                   {m.displayLabel}
@@ -666,6 +683,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
             onClick={() => {
               const next = !showCourseCount;
               setShowCourseCount(next);
+              setHasManualEdits(false);
               setIsDirectEditing(false);
               showToast(next ? '已开启子标题课程总门数自动统计' : '已切换为不显示课程总门数');
             }}
@@ -727,7 +745,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   ? 'bg-emerald-600 text-white'
                   : copyState === 'failed'
                   ? 'bg-red-600 text-white'
-                  : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-98'
+                  : 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95'
               }`}
             >
               {copyState === 'copied' ? (
@@ -814,7 +832,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       )}
 
       {/* 手机端双栏切换 Tab */}
-      <div className="md:hidden flex border-b border-slate-200 bg-white shrink-0">
+      <div className="md:hidden flex border-b border-slate-200 bg-white shrink-0 print:hidden">
         <button
           type="button"
           onClick={() => setActiveMobileTab('preview')}
@@ -840,10 +858,10 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       </div>
 
       {/* 主工作区：左侧按校归并工作台 + 右侧实时排版预览 */}
-      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden print:overflow-visible">
         {/* 左侧：按学校与模块聚合管理面板 */}
         <div
-          className={`w-full md:w-[48%] lg:w-[46%] min-h-0 min-w-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden ${
+          className={`w-full md:w-[48%] lg:w-[46%] min-h-0 min-w-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden print:hidden ${
             activeMobileTab === 'organize' ? 'flex' : 'hidden md:flex'
           }`}
         >
@@ -986,7 +1004,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                                     value={editingGroupLine}
                                     onChange={(e) => setEditingGroupLine(e.target.value)}
                                     onKeyDown={(e) => {
-                                      if (e.key === 'Enter') handleSaveGroupLineEdit(grp.id);
+                                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveGroupLineEdit(grp.id);
                                       if (e.key === 'Escape') setEditingGroupId(null);
                                     }}
                                     className="flex-1 px-2 py-1 bg-white border border-indigo-500 rounded text-xs focus:outline-none"
@@ -1087,7 +1105,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                         </div>
                       )}
 
-                      {/* 快速补充：输入“贵理工《高分子物理》《化工原理》”回车自动识别学校并合并 */}
+                      {/* 快速补充：输入“XX大学《课程名称》”回车自动识别学校并合并 */}
                       <div className="flex items-center gap-1.5 pt-0.5 min-w-0">
                         <input
                           type="text"
@@ -1096,9 +1114,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                           onChange={(e) =>
                             setSubInputs({ ...subInputs, [sub.id]: e.target.value })
                           }
-                          onKeyDown={(e) =>
-                            e.key === 'Enter' && handleAddCourseGroupInput(sub.id)
-                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleAddCourseGroupInput(sub.id);
+                          }}
                           className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:bg-white placeholder:text-slate-400"
                         />
                         <button
@@ -1160,10 +1178,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                                 autoFocus
                                 value={editingSummaryContent}
                                 onChange={(e) => setEditingSummaryContent(e.target.value)}
-                                onKeyDown={(e) =>
-                                  e.key === 'Enter' &&
-                                  handleSaveSummaryEdit('smart_specialty', entry.id)
-                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                                    handleSaveSummaryEdit('smart_specialty', entry.id);
+                                  }
+                                }}
                                 placeholder="具体建设内容"
                                 className="flex-1 px-2 py-1 bg-white border border-indigo-400 rounded text-xs focus:outline-none"
                               />
@@ -1225,9 +1244,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     placeholder="+ 输入如：XX大学 XX学院专业建设+专业智能体搭建"
                     value={specialtyInput}
                     onChange={(e) => setSpecialtyInput(e.target.value)}
-                    onKeyDown={(e) =>
-                      e.key === 'Enter' && handleAddSummaryEntry('smart_specialty')
-                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                        handleAddSummaryEntry('smart_specialty');
+                      }
+                    }}
                     className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white placeholder:text-slate-400"
                   />
                   <button
@@ -1285,10 +1306,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                               autoFocus
                               value={editingSummaryContent}
                               onChange={(e) => setEditingSummaryContent(e.target.value)}
-                              onKeyDown={(e) =>
-                                e.key === 'Enter' &&
-                                handleSaveSummaryEdit('discipline_engine', entry.id)
-                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                                  handleSaveSummaryEdit('discipline_engine', entry.id);
+                                }
+                              }}
                               placeholder="学科引擎具体建设内容"
                               className="flex-1 px-2 py-1 bg-white border border-purple-400 rounded text-xs focus:outline-none"
                             />
@@ -1349,9 +1371,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     placeholder="+ 输入如：XX大学XX学科引擎建设+学科大模型申报"
                     value={engineInput}
                     onChange={(e) => setEngineInput(e.target.value)}
-                    onKeyDown={(e) =>
-                      e.key === 'Enter' && handleAddSummaryEntry('discipline_engine')
-                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                        handleAddSummaryEntry('discipline_engine');
+                      }
+                    }}
                     className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-purple-500 focus:bg-white placeholder:text-slate-400"
                   />
                   <button
@@ -1371,18 +1395,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
         {/* 右侧：实时月报排版预览与导出 */}
         <div
-          className={`flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden ${
+          className={`flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden print:overflow-visible print:bg-white ${
             activeMobileTab === 'preview' ? 'flex' : 'hidden md:flex'
           }`}
         >
           {/* 预览控制栏 */}
-          <div className="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-h-11 px-3 py-1.5 bg-white border-b border-slate-200 flex items-center justify-between flex-wrap gap-2 shrink-0 print:hidden">
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/60">
                 <button
                   type="button"
                   onClick={() => {
                     setFormatMode('compact_filled');
+                    setHasManualEdits(false);
                     setIsDirectEditing(false);
                   }}
                   className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
@@ -1398,6 +1423,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   type="button"
                   onClick={() => {
                     setFormatMode('full_template');
+                    setHasManualEdits(false);
                     setIsDirectEditing(false);
                   }}
                   className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
@@ -1413,6 +1439,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   type="button"
                   onClick={() => {
                     setFormatMode('markdown');
+                    setHasManualEdits(false);
                     setIsDirectEditing(false);
                   }}
                   className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
@@ -1452,7 +1479,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printCurrentReport()}
                 className="p-1.5 min-w-6 min-h-6 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
                 aria-label="打印或另存为 PDF"
                 title="打印或另存为 PDF"
@@ -1463,17 +1490,20 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
           </div>
 
           {/* 预览正文卡片 */}
-          <div className="flex-1 min-h-0 flex flex-col p-3 bg-slate-50">
-            <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col p-3 bg-slate-50 print:p-0 print:bg-white print:overflow-visible">
+            <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col print:border-0 print:shadow-none print:overflow-visible">
               {isDirectEditing ? (
                 <textarea
                   value={editedText}
-                  onChange={(e) => setEditedText(e.target.value)}
+                  onChange={(e) => {
+                    setEditedText(e.target.value);
+                    setHasManualEdits(true);
+                  }}
                   className="flex-1 min-h-0 w-full p-4 font-mono text-xs leading-relaxed text-slate-800 focus:outline-none resize-none overflow-y-auto"
                   placeholder="可在此自由调整月报全文..."
                 />
               ) : (
-                <div className="flex-1 min-h-0 min-w-0 p-4 overflow-y-auto overflow-x-hidden select-text font-sans">
+                <div className="flex-1 min-h-0 min-w-0 p-4 overflow-y-auto overflow-x-hidden select-text font-sans print:overflow-visible print:p-0">
                   <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-loose text-slate-800 tracking-normal">
                     {editedText}
                   </pre>
@@ -1482,7 +1512,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
             </div>
 
             {/* 底部状态与导出快捷栏 */}
-            <div className="mt-2.5 shrink-0 flex items-center justify-between text-xs text-slate-500 px-1 gap-2">
+            <div className="mt-2.5 shrink-0 flex items-center justify-between text-xs text-slate-500 px-1 gap-2 print:hidden">
               <span className="text-[11px] text-slate-500 truncate">
                 共 {editedText.length} 字符 · 覆盖 {stats.schoolCount} 所高校 · 归并 {stats.totalCourseMentions} 门次课程
               </span>
@@ -1499,7 +1529,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 min-h-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all active:scale-98 shrink-0"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 min-h-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all active:scale-95 shrink-0"
                 >
                   {copyState === 'copied' ? (
                     <Check size={14} aria-hidden="true" />
@@ -1516,7 +1546,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
       {/* 原始数据导出 & 投喂 AI 整理弹窗 */}
       {showRawExportModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-slate-200 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/70">
               <div className="flex items-center gap-2 min-w-0">
@@ -1635,7 +1665,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
       {/* 底部全局操作反馈 Toast */}
       {toastMsg && (
-        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 backdrop-blur-xs">
+        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 backdrop-blur-sm print:hidden">
           <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>

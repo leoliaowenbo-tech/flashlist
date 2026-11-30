@@ -67,10 +67,39 @@ export function getSupabaseConfig(): SyncConfig {
 }
 
 export function saveSupabaseConfig(config: SyncConfig): void {
-  currentConfig = config;
-  localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-  // 重新创建 client 实例
-  clientInstance = null;
+  const prev = currentConfig;
+  const connectionChanged =
+    !prev ||
+    prev.supabaseUrl !== config.supabaseUrl ||
+    prev.supabaseAnonKey !== config.supabaseAnonKey ||
+    prev.enabled !== config.enabled;
+
+  currentConfig = { ...config };
+  localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(currentConfig));
+
+  // 仅当服务器连接信息变化时才重建 client 实例，避免每次同步/更新元数据泄漏 Realtime WebSocket 和 GoTrue 实例
+  if (connectionChanged && clientInstance) {
+    try {
+      clientInstance.removeAllChannels();
+    } catch {
+      /* ignore */
+    }
+    clientInstance = null;
+  }
+}
+
+export function updateSyncMetadata(updates: {
+  lastSyncedAt?: string | null;
+  userEmail?: string | null;
+}): void {
+  const cfg = getSupabaseConfig();
+  const next: SyncConfig = {
+    ...cfg,
+    ...(updates.lastSyncedAt !== undefined ? { lastSyncedAt: updates.lastSyncedAt } : {}),
+    ...(updates.userEmail !== undefined ? { userEmail: updates.userEmail } : {}),
+  };
+  currentConfig = next;
+  localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(next));
 }
 
 export function getSupabaseClient(): SupabaseClient | null {
@@ -115,7 +144,7 @@ export async function getCurrentUser(): Promise<User | null> {
 export async function signInWithEmail(
   email: string,
   password: string
-): Promise<{ success: boolean; user?: User | null; message: string }> {
+): Promise<{ success: boolean; user?: User | null; hasSession?: boolean; message: string }> {
   const client = getSupabaseClient();
   if (!client) {
     return { success: false, message: '请先配置并保存 Supabase URL 和 Anon Key' };
@@ -128,12 +157,11 @@ export async function signInWithEmail(
     if (error) {
       return { success: false, message: `登录失败: ${error.message}` };
     }
-    const cfg = getSupabaseConfig();
-    cfg.userEmail = data.user?.email || email.trim();
-    saveSupabaseConfig(cfg);
+    updateSyncMetadata({ userEmail: data.user?.email || email.trim() });
     return {
       success: true,
       user: data.user,
+      hasSession: Boolean(data.session),
       message: `已成功登录账号：${data.user?.email}`,
     };
   } catch (e: any) {
@@ -144,7 +172,7 @@ export async function signInWithEmail(
 export async function signUpWithEmail(
   email: string,
   password: string
-): Promise<{ success: boolean; user?: User | null; message: string }> {
+): Promise<{ success: boolean; user?: User | null; hasSession?: boolean; message: string }> {
   const client = getSupabaseClient();
   if (!client) {
     return { success: false, message: '请先配置并保存 Supabase URL 和 Anon Key' };
@@ -157,21 +185,28 @@ export async function signUpWithEmail(
     if (error) {
       return { success: false, message: `注册失败: ${error.message}` };
     }
+    // Supabase 在开启邮箱验证且邮箱已注册时，会返回空 identities 且无 session
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return {
+        success: false,
+        hasSession: false,
+        message: '该邮箱已注册，请直接切换到「登录」模式输入密码登录。',
+      };
+    }
     if (data.session) {
-      const cfg = getSupabaseConfig();
-      cfg.userEmail = data.user?.email || email.trim();
-      saveSupabaseConfig(cfg);
+      updateSyncMetadata({ userEmail: data.user?.email || email.trim() });
       return {
         success: true,
         user: data.user,
-        message: `注册并登录成功！你的专属加密同步账号已激活。`,
+        hasSession: true,
+        message: '注册并登录成功！你的专属加密同步账号已激活。',
       };
     }
     return {
       success: true,
       user: data.user,
-      message:
-        '注册请求已提交！如果收到了验证邮件请点击确认（或在 Supabase 后台 Authentication -> Providers -> Email 中关闭 Confirm email 即可直接登录）。',
+      hasSession: false,
+      message: '注册成功！请前往邮箱查收验证邮件并点击确认链接，确认后返回此处登录即可。',
     };
   } catch (e: any) {
     return { success: false, message: `注册异常: ${e.message || String(e)}` };
@@ -182,14 +217,13 @@ export async function signOutAccount(): Promise<void> {
   const client = getSupabaseClient();
   if (client) {
     try {
+      client.removeAllChannels();
       await client.auth.signOut();
     } catch {
       // ignore
     }
   }
-  const cfg = getSupabaseConfig();
-  cfg.userEmail = null;
-  saveSupabaseConfig(cfg);
+  updateSyncMetadata({ userEmail: null, lastSyncedAt: null });
 }
 
 export async function testSupabaseConnection(
@@ -197,17 +231,27 @@ export async function testSupabaseConnection(
   anonKey: string
 ): Promise<{ success: boolean; message: string }> {
   try {
+    // 禁用持久化和自动刷新，避免测试其他服务器时干扰当前已登录用户的 flashlist_auth_token
     const testClient = createClient(url, anonKey, {
-      auth: { persistSession: true, storageKey: 'flashlist_auth_token' },
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
     });
     const { error } = await testClient.from('tasks').select('id').limit(1);
 
     if (error) {
-      if (error.code === '42P01' || error.message?.includes('does not exist')) {
+      if (
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        error.message?.includes('does not exist') ||
+        error.message?.includes('schema cache')
+      ) {
         return {
           success: false,
           message:
-            '连接到 Supabase 成功，但未找到 tasks 数据表！请切换到上方「一键初始化 SQL」复制并在 Supabase SQL Editor 中运行。',
+            '连接到 Supabase 成功，但未找到 tasks 数据表！请切换到上方「初始化 SQL」复制并在 Supabase SQL Editor 中运行。',
         };
       }
       return {

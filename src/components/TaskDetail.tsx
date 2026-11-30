@@ -28,6 +28,7 @@ import { MarkdownRenderer, toggleMarkdownCheckbox } from './MarkdownRenderer';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { DatePickerPopover } from './DatePickerPopover';
 import { playTaskCompleteSound } from '../utils/sound';
+import { copyTextToClipboard } from '../utils/clipboardAndExport';
 
 interface TaskDetailProps {
   task: Task | null;
@@ -61,9 +62,18 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
   const [newTagInput, setNewTagInput] = useState('');
   const [focusNewItemIndex, setFocusNewItemIndex] = useState<number | null>(null);
 
+  const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
   const descTextareaRef = useRef<HTMLTextAreaElement>(null);
   const newSubtaskInputRef = useRef<HTMLInputElement>(null);
   const subtaskInputRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+
+  // 打开或切换任务时自动调整大标题 textarea 高度，避免长标题被裁切
+  useEffect(() => {
+    const el = titleTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [task?.id, task?.title]);
 
   // 任务切换时自适应初始化模式
   useEffect(() => {
@@ -107,30 +117,30 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
 
   if (!task) return null;
 
-  const pcfg = PRIORITY_CONFIG[task.priority];
+  const pcfg = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.p4;
   const currentList = lists.find(l => l.id === task.listId);
 
-  // 切换 清单/检查项模式 vs 纯文本描述模式
+  // 切换 清单/检查项模式 vs 纯文本描述模式（双向转换时清空原字段，防止来回切换重复倍增）
   const handleToggleMode = () => {
     if (mode === 'checklist') {
-      // 切换为文本模式：如果存在子任务，将子任务转化为文本
+      // 切换为文本模式：如果存在子任务，将子任务转化为文本并清空 subtasks
       if (task.subtasks.length > 0) {
         const subtaskLines = task.subtasks.map((s) => 
           `- [${s.completed ? 'x' : ' '}] ${s.title}`
         ).join('\n');
-        const updatedDesc = task.desc 
-          ? `${task.desc}\n\n${subtaskLines}`
+        const updatedDesc = task.desc?.trim()
+          ? `${task.desc.trim()}\n\n${subtaskLines}`
           : subtaskLines;
-        onUpdate(task.id, { desc: updatedDesc });
+        onUpdate(task.id, { desc: updatedDesc, subtasks: [] });
       }
       setMode('text');
     } else {
-      // 切换为清单模式：如果已有文本描述，解析每行为检查项
+      // 切换为清单模式：如果已有文本描述，解析每行为检查项并清空 desc
       if (task.desc && task.desc.trim()) {
         const lines = task.desc.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         const parsedSubtasks: SubTask[] = lines.map(line => {
           // 匹配 - [x] 或 - [ ]
-          const boxMatch = line.match(/^-\s*\[([ xX])\]\s*(.+)$/);
+          const boxMatch = line.match(/^[-*+]\s*\[([ xX])\]\s*(.+)$/);
           if (boxMatch) {
             return {
               id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -148,7 +158,8 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
         });
         if (parsedSubtasks.length > 0) {
           onUpdate(task.id, { 
-            subtasks: [...task.subtasks, ...parsedSubtasks] 
+            subtasks: [...task.subtasks, ...parsedSubtasks],
+            desc: '',
           });
         }
       }
@@ -394,7 +405,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                     </span>
                     {task.listId === 'inbox' && <Check size={12} />}
                   </button>
-                  {lists.map(l => (
+                  {lists.filter(l => l.id !== 'inbox').map(l => (
                     <button
                       key={l.id}
                       onClick={() => {
@@ -506,6 +517,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
               </button>
 
               <textarea
+                ref={titleTextareaRef}
                 value={task.title}
                 onChange={(e) => onUpdate(task.id, { title: e.target.value })}
                 placeholder="任务标题"
@@ -535,7 +547,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                 <div className="absolute right-0 top-full mt-1.5 w-36 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
                   <button
                     onClick={() => {
-                      navigator.clipboard.writeText(task.title);
+                      copyTextToClipboard(task.title);
                       setOpenPopover(null);
                     }}
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-50 text-left transition-colors"
@@ -654,7 +666,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                       value={sub.title}
                       onChange={(e) => updateSubtaskTitle(sub.id, e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                           e.preventDefault();
                           insertSubtaskAt(index);
                         } else if (e.key === 'Backspace' && !sub.title) {
@@ -694,7 +706,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                     value={newSubtaskTitle}
                     onChange={(e) => setNewSubtaskTitle(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                         e.preventDefault();
                         handleAddSubtask();
                       }
@@ -786,8 +798,8 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
             )}
           </div>
 
-          {/* 底部：标签区域 (胶囊样式，完全仿照参考设计中的 [课程需求汇总] [+]) */}
-          <div className="pt-3 border-t border-slate-100/80 flex flex-wrap items-center gap-2 shrink-0">
+          {/* 底部：标签区域 (胶囊样式，弹出框对齐整行容器防止右侧裁切) */}
+          <div className="relative pt-3 border-t border-slate-100/80 flex flex-wrap items-center gap-2 shrink-0">
             {task.tags.map((tag) => (
               <span
                 key={tag}
@@ -806,19 +818,18 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
             ))}
 
             {/* 添加标签胶囊按钮 (+) */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setOpenPopover(openPopover === 'tag' ? null : 'tag')}
-                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors text-xs"
-                title="添加标签"
-              >
-                <Plus size={14} />
-              </button>
+            <button
+              type="button"
+              onClick={() => setOpenPopover(openPopover === 'tag' ? null : 'tag')}
+              className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors text-xs"
+              title="添加标签"
+            >
+              <Plus size={14} />
+            </button>
 
-              {/* 标签选择与输入弹出框 */}
-              {openPopover === 'tag' && (
-                <div className="absolute left-0 bottom-full mb-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
+            {/* 标签选择与输入弹出框 */}
+            {openPopover === 'tag' && (
+              <div className="absolute left-0 right-0 bottom-full mb-2 max-w-full bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -877,8 +888,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                     </div>
                   )}
                 </div>
-              )}
-            </div>
+            )}
           </div>
         </div>
 

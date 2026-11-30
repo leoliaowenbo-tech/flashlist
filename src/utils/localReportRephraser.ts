@@ -2,9 +2,9 @@
  * 本地周报语言规范化转述引擎 (Local Weekly Report Rephraser)
  * 纯本地算法，无需接入任何外部 API。
  * 能够自动从零碎口语化的任务便签中：
- * 1. 抽取高校实体 (学校名称) 并将缩写 (贵大/贵理工/海医/民大等) 标准化为全称
+ * 1. 抽取高校实体 (学校名称) 并将常见缩写标准化为全称
  * 2. 抽取课程名称并规范包裹《书名号》
- * 3. 抽取教师/负责人姓名 (于霞老师/赵宇等)
+ * 3. 抽取教师/负责人姓名 (如 张老师/李教授等)
  * 4. 根据所在板块与动作词，规范化转述为体制/高校业务汇报级用语 (如：“建好了” -> “完成...建设与搭建”)
  * 5. 最终组装为规范的：[学校名称]《[课程名称]》[完成了什么具体工作]
  */
@@ -39,14 +39,34 @@ export interface ParsedTaskMetadata {
 }
 
 /**
- * 从原始任务标题和描述中深度抽取结构化元数据
+ * 清理高校名称前面误捕获的常见动宾/介词前缀，并拆分粘连的二级学院（如“完成清华大学材料学院” -> “清华大学”）
  */
-export function extractTaskMetadata(rawTitle: string, rawDesc?: string): ParsedTaskMetadata {
-  const fullText = `${rawTitle} ${rawDesc || ''}`.trim();
+export function sanitizeGenericSchoolCandidate(rawCandidate: string): string | null {
+  let candidate = rawCandidate
+    .replace(/^(?:完成|推进|开展|对接|组织召开|组织|召开|前往|协助|联系|排查|汇报|检查|填报|梳理|关于|本周|下周|本月|给|向|为|与|和|及|的|在|由|对|把|将)+/, '')
+    .trim();
+
+  // 如果同时包含“xx大学”和紧跟的“xx学院”（如“清华大学材料学院”），拆出前面的“xx大学”
+  const uniSubMatch = candidate.match(/^([\u4e00-\u9fa5]{2,10}大学)([\u4e00-\u9fa5]{2,10}学院)$/);
+  if (uniSubMatch && isSecondaryCollegeName(uniSubMatch[2])) {
+    candidate = uniSubMatch[1];
+  }
+
+  if (candidate.length < 4) return null;
+  if (isSecondaryCollegeName(candidate)) return null;
+  if (/^(?:各|本|该|某|此|二级|下属|相关|高校|学院|大学)/.test(candidate)) return null;
+  return candidate;
+}
+
+/**
+ * 从原始任务标题中深度抽取结构化元数据（仅解析标题，不把备注长文实体拼进标题）
+ */
+export function extractTaskMetadata(rawTitle: string, _rawDesc?: string): ParsedTaskMetadata {
+  const fullText = (rawTitle || '').trim();
   
-  // 1. 抽取书名号中的课程
+  // 1. 抽取中文书名号中的课程（不匹配 ASCII <...> 以免误把 HTML 标签当课程）
   let course: string | undefined = undefined;
-  const bookMatch = fullText.match(/[《<]([^》>]+)[》>]/);
+  const bookMatch = fullText.match(/《([^》]+)》/);
   if (bookMatch) {
     course = bookMatch[1].trim();
   }
@@ -64,13 +84,13 @@ export function extractTaskMetadata(rawTitle: string, rawDesc?: string): ParsedT
     if (school) break;
   }
 
-  // 若未从字典命中，尝试通用正则抽取高校名称 (如 xx大学/xx学院，自动排除二级院系如“材料学院”)
+  // 若未从字典命中，尝试通用正则抽取高校名称 (如 xx大学/xx学院，自动剥离动词前缀并排除二级院系)
   if (!school) {
-    const genericMatches = fullText.matchAll(/([\u4e00-\u9fa5]{2,12}(?:大学|学院|分校|学校))/g);
+    const genericMatches = fullText.matchAll(/([\u4e00-\u9fa5]{2,14}(?:大学|学院|高等专科学校))/g);
     for (const m of genericMatches) {
-      const candidate = m[1];
-      if (!isSecondaryCollegeName(candidate)) {
-        school = candidate;
+      const cleaned = sanitizeGenericSchoolCandidate(m[1]);
+      if (cleaned) {
+        school = cleaned;
         break;
       }
     }
@@ -222,9 +242,9 @@ export function normalizeActionDescription(
 
     case 'acceptance':
       // 交付验收
-      if (text.includes('终期')) return '完成终期验收，智慧专业验收延期到十月底';
+      if (text.includes('终期')) return '完成终期验收';
       if (text.includes('中期')) return '完成中期验收';
-      return '完成验收';
+      return '完成交付验收';
 
     case 'aftersales':
       // 售后服务

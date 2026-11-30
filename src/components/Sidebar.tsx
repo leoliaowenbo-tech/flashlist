@@ -88,6 +88,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [editListName, setEditListName] = useState('');
   const [editListColor, setEditListColor] = useState(COLOR_OPTIONS[0]);
 
+  // 替代原生 window.confirm（防止 Windows Electron 弹窗后输入框永久失焦）
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
   // 计算计数 (仅统计未完成任务)
   const inboxCount = tasks.filter(t => !t.completed && t.listId === 'inbox').length;
   const todayCount = tasks.filter(t => {
@@ -124,9 +132,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleDeleteList = (list: TaskList) => {
-    if (confirm(`确定删除清单 "${list.name}" 吗？该清单下的任务将移入收集箱。`)) {
-      onDeleteList(list.id);
-    }
+    setConfirmDialog({
+      title: `删除清单「${list.name}」`,
+      message: `确定删除清单「${list.name}」吗？该清单下的任务将自动移入收集箱，不会丢失。`,
+      confirmLabel: '确认删除',
+      onConfirm: () => {
+        onDeleteList(list.id);
+        setConfirmDialog(null);
+      },
+    });
   };
 
   const handleCreateTag = (e: React.FormEvent) => {
@@ -159,12 +173,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 手机端背景遮罩 */}
       {mobileOpen && (
         <div 
-          className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-xs transition-opacity"
+          className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-sm transition-opacity print:hidden"
           onClick={onCloseMobile}
         />
       )}
 
-      <aside className={`bg-slate-100/95 border-r border-slate-200/80 flex flex-col h-full min-h-0 pt-safe pb-safe md:pt-0 md:pb-0 select-none text-slate-700 shrink-0 transition-all duration-200 z-40 ${
+      <aside className={`bg-slate-100/95 border-r border-slate-200/80 flex flex-col h-full min-h-0 pt-safe pb-safe md:pt-0 md:pb-0 select-none text-slate-700 shrink-0 transition-all duration-200 z-40 print:hidden ${
         mobileOpen
           ? 'fixed inset-y-0 left-0 w-72 shadow-2xl md:relative md:w-64 md:shadow-none flex'
           : 'hidden md:flex w-64'
@@ -487,9 +501,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (confirm(`确定删除标签 "#${tag}" 吗？所有任务中该标签将被移除。`)) {
-                              onDeleteTag(tag);
-                            }
+                            setConfirmDialog({
+                              title: `删除标签 #${tag}`,
+                              message: `确定删除标签「#${tag}」吗？所有任务中该标签将被移除。`,
+                              confirmLabel: '确认删除',
+                              onConfirm: () => {
+                                onDeleteTag(tag);
+                                setConfirmDialog(null);
+                              },
+                            });
                           }}
                           className={`opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-red-500 transition-all ${
                             isActive ? 'text-white/80 hover:text-white' : 'text-slate-400'
@@ -516,10 +536,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </span>
         <span className="text-slate-400">总计 {tasks.length} 项</span>
       </div>
+    </aside>
 
-      {/* 新建清单弹窗 */}
+      {/* 新建清单弹窗（置于 aside 外避免被 z-40 层叠上下文困住） */}
       {showAddListModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl w-80 p-5 border border-slate-100">
             <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
               <FolderPlus size={16} className="text-blue-600" />
@@ -593,7 +614,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 编辑清单弹窗 */}
       {editingList && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl w-80 p-5 border border-slate-100 animate-in fade-in zoom-in-95 duration-100">
             <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
               <Pencil size={16} className="text-blue-600" />
@@ -655,8 +676,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 新建自定义标签弹窗 */}
       {showAddTagModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl w-88 max-w-full p-5 border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-[22rem] max-w-full p-5 border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                 <Hash size={16} className="text-blue-600" />
@@ -728,7 +749,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
       )}
-    </aside>
+
+      {/* 通用删除二次确认弹窗（替代 window.confirm） */}
+      {confirmDialog && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl w-80 max-w-full p-5 border border-slate-100 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-slate-800">{confirmDialog.title}</h3>
+            <p className="text-xs text-slate-500 mt-2 leading-relaxed">{confirmDialog.message}</p>
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className="px-3.5 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
+              >
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

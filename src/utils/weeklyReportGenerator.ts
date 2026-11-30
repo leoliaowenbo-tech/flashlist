@@ -3,17 +3,18 @@ import {
   format, 
   startOfWeek, 
   endOfWeek, 
-  subWeeks, 
+  addDays,
   addWeeks, 
   isWithinInterval, 
   parseISO, 
   isValid, 
   getISOWeek, 
-  getYear,
+  getISOWeekYear,
   startOfDay,
   endOfDay
 } from 'date-fns';
 import { rephraseTaskToReportLanguage, extractTaskMetadata } from './localReportRephraser';
+import { copyTextToClipboard, saveTextFile } from './clipboardAndExport';
 
 export interface ReportItem {
   id: string;
@@ -85,7 +86,7 @@ export const REPORT_SECTIONS: ReportSectionDef[] = [
     code: '三-3',
     title: '三、第3部分 AI工具箱建设:',
     categoryName: 'AI工具箱建设',
-    keywords: ['工具箱', '百宝箱', '教学百宝箱', '互动应用', 'html互动', '提示词', '指令', '指令库', 'prompt', '问题引导', '测试工具', '豆秀绿'],
+    keywords: ['工具箱', '百宝箱', '教学百宝箱', '互动应用', 'html互动', '提示词', '指令', '指令库', 'prompt', '问题引导', '测试工具'],
     tags: ['指令库（ai工具箱）', 'AI工具箱', '百宝箱'],
   },
   {
@@ -250,7 +251,7 @@ export function classifyTaskToSection(task: Task): { sectionId: string; subSecti
   };
 }
 
-function matchSubsection(text: string, subsections: ReportSubsectionDef[]): string {
+export function matchSubsection(text: string, subsections: ReportSubsectionDef[]): string {
   const lower = text.toLowerCase();
   for (const sub of subsections) {
     for (const kw of sub.keywords) {
@@ -321,7 +322,7 @@ export function getWeekRange(targetDate: Date = new Date(), weekOffset: number =
   const start = startOfDay(startOfWeek(baseDate, { weekStartsOn: 1 }));
   const end = endOfDay(endOfWeek(baseDate, { weekStartsOn: 1 }));
   const isoWeek = getISOWeek(baseDate);
-  const year = getYear(baseDate);
+  const year = getISOWeekYear(baseDate);
 
   return {
     start,
@@ -400,9 +401,9 @@ export function convertTasksToReportItems(
     isTaskInDateRange(t, weekRange.start, weekRange.end, { includeCompleted, includeDue })
   );
 
-  // 下周截止/排期的任务，自动提取至“下周核心工作”
-  const nextWeekStart = addWeeks(weekRange.start, 1);
-  const nextWeekEnd = addWeeks(weekRange.end, 1);
+  // 下周截止/排期的任务（紧接当前区间结束后的 7 天，避免自定义长区间时与本周期重叠）
+  const nextWeekStart = startOfDay(addDays(weekRange.end, 1));
+  const nextWeekEnd = endOfDay(addDays(weekRange.end, 7));
   const nextWeekTasks = tasks.filter(t => 
     !t.completed && t.dueDate && isTaskInDateRange(t, nextWeekStart, nextWeekEnd, { includeCompleted: false, includeDue: true })
   );
@@ -576,42 +577,12 @@ export function generateWeeklyReportContent(
  * 复制文本到剪贴板
  */
 export async function copyReportToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch (err) {
-    console.error('navigator.clipboard failed, fallback to execCommand', err);
-  }
-
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const success = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return success;
-  } catch (err) {
-    console.error('execCommand copy failed', err);
-    return false;
-  }
+  return copyTextToClipboard(text);
 }
 
 /**
- * 导出并触发浏览器下载文件
+ * 导出并触发保存文件（自动兼容 macOS NSSavePanel 与 Electron/浏览器下载）
  */
 export function downloadReportFile(filename: string, content: string, mimeType: string = 'text/plain;charset=utf-8') {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  saveTextFile(filename, content, mimeType);
 }

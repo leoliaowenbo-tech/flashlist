@@ -14,6 +14,7 @@ import {
 import { Task, TaskList, Priority } from '../types';
 import { PRIORITY_CONFIG } from './PriorityBadge';
 import { format, addDays, nextMonday } from 'date-fns';
+import { copyTextToClipboard } from '../utils/clipboardAndExport';
 
 interface TaskContextMenuProps {
   x: number;
@@ -94,13 +95,13 @@ export const TaskContextMenu: React.FC<TaskContextMenuProps> = ({
   }, [onClose]);
 
   const handleCopyTitle = async () => {
-    try {
-      await navigator.clipboard.writeText(task.title);
+    const ok = await copyTextToClipboard(task.title);
+    if (ok) {
       setCopied(true);
       setTimeout(() => {
         onClose();
       }, 500);
-    } catch {
+    } else {
       onClose();
     }
   };
@@ -305,7 +306,7 @@ export const TaskContextMenu: React.FC<TaskContextMenuProps> = ({
               <span>收集箱</span>
               {task.listId === 'inbox' && <Check size={12} className="text-blue-600" />}
             </button>
-            {lists.map((l) => (
+            {lists.filter((l) => l.id !== 'inbox').map((l) => (
               <button
                 key={l.id}
                 type="button"

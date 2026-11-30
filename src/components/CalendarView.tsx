@@ -52,6 +52,9 @@ interface CalendarViewProps {
   onUpdateTask?: (id: string, updates: Partial<Task>) => void;
 }
 
+const WEEKDAY_SHORT_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const WEEKDAY_LONG_CN = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
 export const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,
   lists,
@@ -86,8 +89,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [autoCleanTimeInTitle, setAutoCleanTimeInTitle] = useState(true);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const speechBaseRef = useRef<string>('');
+  const weekTimelineRef = useRef<HTMLDivElement>(null);
 
-  // 语音识别集成
+  // 切换到周视图时自动滚动至 08:00，同时支持 00:00-23:00 完整时间段查看
+  useEffect(() => {
+    if (viewMode === 'week' && weekTimelineRef.current) {
+      weekTimelineRef.current.scrollTop = 8 * 56;
+    }
+  }, [viewMode]);
+
+  // 语音识别集成（防止 interim + final 重复拼接）
   const {
     isListening,
     transcript,
@@ -98,12 +110,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     resetTranscript,
     openMicSettings,
   } = useSpeechRecognition((finalText) => {
-    setModalTitle((prev) => (prev ? `${prev} ${finalText}` : finalText).trim());
+    const base = speechBaseRef.current.trim();
+    const merged = base ? `${base} ${finalText}`.trim() : finalText.trim();
+    setModalTitle(merged);
+    speechBaseRef.current = merged;
   });
 
   useEffect(() => {
     if (isListening && transcript) {
-      setModalTitle(transcript);
+      const base = speechBaseRef.current.trim();
+      setModalTitle(base ? `${base} ${transcript}` : transcript);
     }
   }, [isListening, transcript]);
 
@@ -121,8 +137,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setModalDate(dateStr);
     setModalTime(timeStr || '');
     setModalTitle('');
+    speechBaseRef.current = '';
     setModalPriority('p4');
-    setModalListId(lists[0]?.id || 'inbox');
+    setModalListId('inbox');
     setModalTags([]);
     resetTranscript();
     setShowAddModal(true);
@@ -143,9 +160,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     let finalDueDate = modalDate || format(new Date(), 'yyyy-MM-dd');
     let finalDueTime = modalTime || undefined;
 
-    // 如果标题中包含智能识别时间，优先应用
+    // 仅当标题包含显式日期词（如“明天”“下周三”）时才覆盖点击的日历日期；若仅包含时间词（如“下午3点”）则保留所选日期
     if (nlpResult.hasDate) {
-      if (nlpResult.dueDate) {
+      if (nlpResult.hasExplicitDate && nlpResult.dueDate) {
         finalDueDate = nlpResult.dueDate;
       }
       if (nlpResult.dueTime) {
@@ -171,6 +188,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
     setShowAddModal(false);
     setModalTitle('');
+    speechBaseRef.current = '';
     resetTranscript();
   };
 
@@ -210,7 +228,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const hours = Array.from({ length: 15 }, (_, i) => i + 8);
+  const hours = Array.from({ length: 24 }, (_, i) => i);
 
   // 日历视图任务排序：未完成排在前面，已完成排在后面；次级按置顶、时间、优先级、创建时间排序
   const sortCalendarTasks = (a: Task, b: Task) => {
@@ -436,7 +454,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 const isCurrent = isToday(d);
                 return (
                   <div key={i} className={`flex flex-col items-center ${isCurrent ? 'text-blue-600 font-bold' : ''}`}>
-                    <span>{format(d, 'EEE')}</span>
+                    <span>{WEEKDAY_SHORT_CN[d.getDay()]}</span>
                     <span className={`w-6 h-6 flex items-center justify-center rounded-full mt-0.5 ${
                       isCurrent ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-700'
                     }`}>
@@ -447,7 +465,49 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               })}
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {/* 全天 / 未定具体时间任务行 */}
+            <div className="grid grid-cols-8 border-b border-slate-200 bg-slate-50/50 text-xs shrink-0 max-h-32 overflow-y-auto">
+              <div className="text-slate-400 text-center py-2 border-r border-slate-100 text-[11px] font-medium">
+                全天
+              </div>
+              {weekDays.map((d, colIdx) => {
+                const dStr = format(d, 'yyyy-MM-dd');
+                const allDayTasks = tasks
+                  .filter((t) => t.dueDate === dStr && !t.dueTime)
+                  .sort(sortCalendarTasks);
+
+                return (
+                  <div
+                    key={colIdx}
+                    onClick={() => openAddTaskModal(dStr)}
+                    className="border-r border-slate-100 p-1 hover:bg-blue-50/30 transition-colors cursor-pointer min-h-[36px] space-y-1"
+                  >
+                    {allDayTasks.map((t) => (
+                      <div
+                        key={t.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectTask(t.id);
+                        }}
+                        onContextMenu={(e) => handleContextMenu(e, t)}
+                        title={t.title}
+                        className={`px-1.5 py-0.5 rounded text-[11px] truncate border ${
+                          t.completed
+                            ? 'bg-slate-100 text-slate-400 border-slate-200/50'
+                            : selectedTaskId === t.id
+                              ? 'bg-blue-100 border-blue-300 text-blue-800 font-semibold'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300'
+                        }`}
+                      >
+                        {t.title}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div ref={weekTimelineRef} className="flex-1 overflow-y-auto divide-y divide-slate-100">
               {hours.map((hour) => {
                 const hourStr = `${hour.toString().padStart(2, '0')}:00`;
                 return (
@@ -500,7 +560,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div>
                 <h3 className="text-xl font-bold text-slate-800">
-                  {format(currentDate, 'yyyy年MM月dd日 EEEE')}
+                  {format(currentDate, 'yyyy年MM月dd日')} {WEEKDAY_LONG_CN[currentDate.getDay()]}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   当日共 {getTasksForDay(currentDate).length} 项安排
@@ -523,7 +583,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </div>
               ) : (
                 getTasksForDay(currentDate).map((t) => {
-                  const pcfg = PRIORITY_CONFIG[t.priority];
+                  const pcfg = PRIORITY_CONFIG[t.priority] || PRIORITY_CONFIG.p4;
                   return (
                     <div
                       key={t.id}
@@ -571,8 +631,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* 智能添加日程任务弹窗 (支持语音输入、时间识别与标签判定) */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-100 p-5 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-slate-100 p-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
@@ -614,7 +674,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     placeholder="输入内容或直接说话，支持识别时间 (如：下午3点例会) 和标签..."
                     className="w-full pl-3 pr-10 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                         e.preventDefault();
                         handleModalSubmit();
                       } else if (e.key === 'Escape') {
@@ -630,6 +690,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       if (isListening) {
                         stopListening();
                       } else {
+                        speechBaseRef.current = modalTitle;
                         titleInputRef.current?.focus();
                         startListening();
                       }
@@ -688,7 +749,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <Sparkles size={13} className="text-amber-600 shrink-0" />
                     <span>
                       识别到时间：
-                      <strong>{nlpResult.dueDate || modalDate}</strong>
+                      <strong>{nlpResult.hasExplicitDate ? nlpResult.dueDate : (modalDate || nlpResult.dueDate)}</strong>
                       {nlpResult.dueTime ? ` ${nlpResult.dueTime}` : ''}
                     </span>
                   </div>
@@ -789,7 +850,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <label className="block text-[11px] font-medium text-slate-500 mb-1">
                     选择已有标签：
                   </label>
-                  <div className="flex flex-wrap gap-1 max-h-18 overflow-y-auto">
+                  <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
                     {allTags.map((tag) => {
                       const isSelected = modalTags.includes(tag) || autoMatchedTags.some(m => m.tag === tag);
                       return (

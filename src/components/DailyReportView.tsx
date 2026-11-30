@@ -52,10 +52,11 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
   const [reportDate, setReportDate] = useState<Date>(new Date());
 
   // 选项设置
-  const [enableRephrasing, setEnableRephrasing] = useState<boolean>(true); // 默认开启智能转述
+  const [enableRephrasing, setEnableRephrasing] = useState<boolean>(false); // 默认保留原任务标题，支持一键开启规范转述
   const [withNumbering, setWithNumbering] = useState<boolean>(true); // 默认带 1. 2. 3. 序号
   const [formatStyle, setFormatStyle] = useState<DailyReportFormatStyle>('standard');
   const [isDirectEditing, setIsDirectEditing] = useState<boolean>(false);
+  const [hasManualEdits, setHasManualEdits] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>('');
 
   // 今日完成条目与明日预计条目
@@ -86,6 +87,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
     setCompletedItems(c);
     setPlannedItems(p);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
   };
 
   // 当任务变动或目标日期变动时自动重新扫描
@@ -93,16 +95,16 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
     scanTasks(reportDate, enableRephrasing);
   }, [reportDate, tasks]);
 
-  // 联动更新预览文本
+  // 联动更新预览文本（仅在用户未手动改写自由编辑全文时自动同步，退出自由编辑不丢失改动）
   useEffect(() => {
-    if (!isDirectEditing) {
+    if (!hasManualEdits) {
       const text = generateDailyReportContent(completedItems, plannedItems, reportDate, {
         formatStyle,
         withNumbering,
       });
       setEditedText(text);
     }
-  }, [completedItems, plannedItems, reportDate, formatStyle, withNumbering, isDirectEditing]);
+  }, [completedItems, plannedItems, reportDate, formatStyle, withNumbering, hasManualEdits]);
 
   const showToast = (msg: string) => {
     setCopyToast(msg);
@@ -138,6 +140,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       },
     ]);
     setNewCompletedInput('');
+    setHasManualEdits(false);
   };
 
   // 添加自定义明日预计
@@ -161,6 +164,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       },
     ]);
     setNewPlannedInput('');
+    setHasManualEdits(false);
   };
 
   // 删除条目
@@ -170,6 +174,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
     } else {
       setPlannedItems((prev) => prev.filter((item) => item.id !== id));
     }
+    setHasManualEdits(false);
   };
 
   // 在今日完成与明日预计之间移动条目
@@ -181,6 +186,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       setPlannedItems((prev) => prev.filter((i) => i.id !== item.id));
       setCompletedItems((prev) => [...prev, { ...item, type: 'completed' }]);
     }
+    setHasManualEdits(false);
   };
 
   // 保存内联编辑
@@ -194,6 +200,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       setPlannedItems(updater);
     }
     setEditingId(null);
+    setHasManualEdits(false);
   };
 
   // 从未完成待办中快速加入明日预计
@@ -213,17 +220,19 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
         type: 'planned',
       },
     ]);
+    setHasManualEdits(false);
     showToast(`已将「${task.title}」加入明日预计`);
   };
 
   // 一键复制
   const handleCopy = async () => {
-    const textToCopy = isDirectEditing
-      ? editedText
-      : generateDailyReportContent(completedItems, plannedItems, reportDate, {
-          formatStyle,
-          withNumbering,
-        });
+    const textToCopy =
+      hasManualEdits || isDirectEditing
+        ? editedText
+        : generateDailyReportContent(completedItems, plannedItems, reportDate, {
+            formatStyle,
+            withNumbering,
+          });
 
     const success = await copyDailyReportToClipboard(textToCopy);
     if (success) {
@@ -237,12 +246,13 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
 
   // 下载导出
   const handleDownload = () => {
-    const textToExport = isDirectEditing
-      ? editedText
-      : generateDailyReportContent(completedItems, plannedItems, reportDate, {
-          formatStyle,
-          withNumbering,
-        });
+    const textToExport =
+      hasManualEdits || isDirectEditing
+        ? editedText
+        : generateDailyReportContent(completedItems, plannedItems, reportDate, {
+            formatStyle,
+            withNumbering,
+          });
     downloadDailyReportFile(textToExport, reportDate, formatStyle);
     showToast('日报文件已开始下载！');
   };
@@ -259,14 +269,14 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
     <div className="flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden select-none relative">
       {/* 顶部全局提示 Toast */}
       {copyToast && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-xl text-xs shadow-xl flex items-center gap-2 backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-xl text-xs shadow-xl flex items-center gap-2 backdrop-blur-sm animate-in fade-in slide-in-from-top-2 duration-200 print:hidden">
           <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
           <span>{copyToast}</span>
         </div>
       )}
 
       {/* 顶栏工具栏 - 紧凑防爆框布局 */}
-      <div className="border-b border-slate-200/80 px-3 py-1.5 flex items-center justify-between flex-wrap gap-1.5 shrink-0 bg-white shadow-2xs min-w-0">
+      <div className="border-b border-slate-200/80 px-3 py-1.5 flex items-center justify-between flex-wrap gap-1.5 shrink-0 bg-white shadow-2xs min-w-0 print:hidden">
         {/* 左侧：日报/周报/月报切换、日期切换 */}
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           {/* 日报 / 周报 / 月报 切换标签组 */}
@@ -350,7 +360,11 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
 
           {/* 1.2.3 自动序号开关 */}
           <button
-            onClick={() => setWithNumbering(!withNumbering)}
+            onClick={() => {
+              setWithNumbering(!withNumbering);
+              setHasManualEdits(false);
+              setIsDirectEditing(false);
+            }}
             className={`hidden sm:flex items-center gap-1 text-xs px-2 py-1 rounded-lg border transition-all whitespace-nowrap ${
               withNumbering
                 ? 'bg-blue-50 text-blue-700 border-blue-200 font-medium'
@@ -364,7 +378,11 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
           {/* 格式切换: 标准文本 / Markdown */}
           <div className="hidden lg:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs shrink-0">
             <button
-              onClick={() => setFormatStyle('standard')}
+              onClick={() => {
+                setFormatStyle('standard');
+                setHasManualEdits(false);
+                setIsDirectEditing(false);
+              }}
               className={`px-2 py-0.5 rounded-md transition-all font-medium whitespace-nowrap ${
                 formatStyle === 'standard' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -372,7 +390,11 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
               标准
             </button>
             <button
-              onClick={() => setFormatStyle('markdown')}
+              onClick={() => {
+                setFormatStyle('markdown');
+                setHasManualEdits(false);
+                setIsDirectEditing(false);
+              }}
               className={`px-2 py-0.5 rounded-md transition-all font-medium whitespace-nowrap ${
                 formatStyle === 'markdown' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -419,7 +441,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       </div>
 
       {/* 手机端专属 Tab 切换 */}
-      <div className="md:hidden flex border-b border-slate-200 bg-white shrink-0">
+      <div className="md:hidden flex border-b border-slate-200 bg-white shrink-0 print:hidden">
         <button
           onClick={() => setActiveMobileTab('preview')}
           className={`flex-1 py-2 text-xs font-medium border-b-2 text-center transition-colors ${
@@ -443,9 +465,9 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
       </div>
 
       {/* 主体工作区：左右双栏（手机端按 Tab 切换） */}
-      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden p-3 gap-3">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden p-3 gap-3 print:overflow-visible print:p-0">
         {/* 左栏：今日完成 与 明日预计 结构化任务列表 */}
-        <div className={`w-full md:w-1/2 min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-0.5 ${
+        <div className={`w-full md:w-1/2 min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-0.5 print:hidden ${
           activeMobileTab === 'organize' ? 'flex' : 'hidden md:flex'
         }`}>
           {/* 卡片 1: 今日完成工作 */}
@@ -498,7 +520,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveInlineEdit(item.id, 'completed');
+                            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveInlineEdit(item.id, 'completed');
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
@@ -630,7 +652,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveInlineEdit(item.id, 'planned');
+                            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveInlineEdit(item.id, 'planned');
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
@@ -745,23 +767,26 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
           </div>
 
           {/* 预览与编辑主体 */}
-          <div className="flex-1 min-h-0 min-w-0 mt-2.5 overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 min-w-0 mt-2.5 overflow-hidden flex flex-col print:overflow-visible">
             {isDirectEditing ? (
               <textarea
                 value={editedText}
-                onChange={(e) => setEditedText(e.target.value)}
+                onChange={(e) => {
+                  setEditedText(e.target.value);
+                  setHasManualEdits(true);
+                }}
                 placeholder="在此直接编辑日报文字..."
                 className="w-full flex-1 min-h-0 p-3.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs leading-relaxed text-slate-800 font-mono outline-none focus:border-blue-500 focus:bg-white resize-none overflow-y-auto"
               />
             ) : (
-              <div className="flex-1 min-h-0 min-w-0 p-3.5 bg-slate-50/70 border border-slate-100 rounded-xl overflow-y-auto overflow-x-hidden font-mono text-xs leading-relaxed text-slate-800 whitespace-pre-wrap break-words select-text">
+              <div className="flex-1 min-h-0 min-w-0 p-3.5 bg-slate-50/70 border border-slate-100 rounded-xl overflow-y-auto overflow-x-hidden font-mono text-xs leading-relaxed text-slate-800 whitespace-pre-wrap break-words select-text print:overflow-visible print:bg-white print:border-0">
                 {editedText}
               </div>
             )}
           </div>
 
           {/* 底部使用提示 */}
-          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 shrink-0 gap-2 min-w-0">
+          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 shrink-0 gap-2 min-w-0 print:hidden">
             <span className="truncate">支持自由调整、一键复制并粘贴至企业微信或工作群</span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -778,7 +803,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
 
       {/* 从未完成待办中快速加入明日预计的弹窗 */}
       {showTaskPicker && (
-        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-2xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-4 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">

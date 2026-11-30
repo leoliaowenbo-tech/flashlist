@@ -12,12 +12,12 @@ import {
   Mail,
   LogOut,
   UserCheck,
-  Smartphone,
-  Share2
+  Smartphone
 } from 'lucide-react';
 import { 
   getSupabaseConfig, 
   saveSupabaseConfig, 
+  updateSyncMetadata,
   testSupabaseConnection,
   getCurrentUser,
   signInWithEmail,
@@ -26,132 +26,35 @@ import {
 } from '../services/supabase';
 import { syncManager } from '../services/syncService';
 import { SyncStatus } from '../types/sync';
+import { copyTextToClipboard } from '../utils/clipboardAndExport';
+import SQL_SCHEMA from '../../supabase_schema.sql?raw';
 
 interface SyncSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   syncStatus: SyncStatus;
+  syncError?: string | null;
   pendingSyncCount?: number;
   lastSyncedAt?: string | null;
   onSyncTriggered?: () => void;
+  onSignedOut?: () => void;
 }
-
-const SQL_SCHEMA = `-- =======================================================
--- 闪念清单 (FlashList) Supabase 安全与多端实时同步初始化脚本
--- 在 Supabase 控制台的 SQL Editor 中粘贴并点击 Run 即可
--- =======================================================
-
--- 1. 创建任务表 (tasks)
-CREATE TABLE IF NOT EXISTS public.tasks (
-    id TEXT PRIMARY KEY,
-    user_id UUID DEFAULT auth.uid(),
-    title TEXT NOT NULL,
-    description TEXT DEFAULT '',
-    completed BOOLEAN DEFAULT FALSE,
-    priority TEXT DEFAULT 'p4',
-    due_date TEXT,
-    due_time TEXT,
-    list_id TEXT DEFAULT 'inbox',
-    tags JSONB DEFAULT '[]'::jsonb,
-    subtasks JSONB DEFAULT '[]'::jsonb,
-    pinned BOOLEAN DEFAULT FALSE,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    completed_at TIMESTAMPTZ,
-    reminder TEXT
-);
-ALTER TABLE public.tasks ADD COLUMN IF NOT EXISTS user_id UUID DEFAULT auth.uid();
-
--- 2. 创建清单分类表 (task_lists)
-CREATE TABLE IF NOT EXISTS public.task_lists (
-    id TEXT PRIMARY KEY,
-    user_id UUID DEFAULT auth.uid(),
-    name TEXT NOT NULL,
-    color TEXT DEFAULT '#3B82F6',
-    icon TEXT,
-    folder_id TEXT,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-ALTER TABLE public.task_lists ADD COLUMN IF NOT EXISTS user_id UUID DEFAULT auth.uid();
-
--- 3. 创建自动打标规则表 (tag_rules)
-CREATE TABLE IF NOT EXISTS public.tag_rules (
-    tag TEXT PRIMARY KEY,
-    user_id UUID DEFAULT auth.uid(),
-    keywords JSONB DEFAULT '[]'::jsonb,
-    enabled BOOLEAN DEFAULT TRUE,
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-ALTER TABLE public.tag_rules ADD COLUMN IF NOT EXISTS user_id UUID DEFAULT auth.uid();
-
--- 4. 开启行级安全策略 (RLS) 与邮箱账号隔离
-ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.task_lists ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.tag_rules ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Anon All Tasks" ON public.tasks;
-DROP POLICY IF EXISTS "Anon All Task Lists" ON public.task_lists;
-DROP POLICY IF EXISTS "Anon All Tag Rules" ON public.tag_rules;
-DROP POLICY IF EXISTS "User Isolated Tasks" ON public.tasks;
-DROP POLICY IF EXISTS "User Isolated Task Lists" ON public.task_lists;
-DROP POLICY IF EXISTS "User Isolated Tag Rules" ON public.tag_rules;
-
-CREATE POLICY "User Isolated Tasks" ON public.tasks
-    FOR ALL TO authenticated, anon
-    USING (user_id IS NULL OR user_id = auth.uid())
-    WITH CHECK (user_id IS NULL OR user_id = auth.uid());
-
-CREATE POLICY "User Isolated Task Lists" ON public.task_lists
-    FOR ALL TO authenticated, anon
-    USING (user_id IS NULL OR user_id = auth.uid())
-    WITH CHECK (user_id IS NULL OR user_id = auth.uid());
-
-CREATE POLICY "User Isolated Tag Rules" ON public.tag_rules
-    FOR ALL TO authenticated, anon
-    USING (user_id IS NULL OR user_id = auth.uid())
-    WITH CHECK (user_id IS NULL OR user_id = auth.uid());
-
--- 5. 开启 Supabase Realtime 实时推送
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_publication_tables 
-        WHERE pubname = 'supabase_realtime' AND tablename = 'tasks'
-    ) THEN
-        ALTER PUBLICATION supabase_realtime ADD TABLE public.tasks;
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_publication_tables 
-        WHERE pubname = 'supabase_realtime' AND tablename = 'task_lists'
-    ) THEN
-        ALTER PUBLICATION supabase_realtime ADD TABLE public.task_lists;
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_publication_tables 
-        WHERE pubname = 'supabase_realtime' AND tablename = 'tag_rules'
-    ) THEN
-        ALTER PUBLICATION supabase_realtime ADD TABLE public.tag_rules;
-    END IF;
-END $$;`;
 
 export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   isOpen,
   onClose,
   syncStatus,
+  syncError,
   pendingSyncCount = 0,
   lastSyncedAt,
   onSyncTriggered,
+  onSignedOut,
 }) => {
   const [url, setUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
-  const [copiedMobileLink, setCopiedMobileLink] = useState(false);
   const [activeTab, setActiveTab] = useState<'auth' | 'config' | 'sql' | 'guide'>('auth');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -167,7 +70,6 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       const cfg = getSupabaseConfig();
       setUrl(cfg.supabaseUrl || '');
       setAnonKey(cfg.supabaseAnonKey || '');
-      setLoggedInEmail(cfg.userEmail || null);
       setTestResult(null);
       setShowAdvanced(false);
       setActiveTab('auth');
@@ -177,6 +79,9 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
           setLoggedInEmail(u.email);
         } else {
           setLoggedInEmail(null);
+          if (cfg.userEmail) {
+            updateSyncMetadata({ userEmail: null });
+          }
         }
       });
     }
@@ -190,10 +95,10 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       supabaseAnonKey: anonKey.trim(),
       enabled: Boolean(url.trim() && anonKey.trim()),
       userEmail: loggedInEmail,
+      lastSyncedAt,
     });
-    syncManager.initRealtimeSubscription();
     onSyncTriggered?.();
-    setTestResult({ success: true, message: '云端连接配置已保存！现在可以切换到「邮箱安全登录」绑定你的账号。' });
+    setTestResult({ success: true, message: '云端连接配置已保存！现在可以切换到「邮箱账号登录」绑定你的账号。' });
   };
 
   const handleTest = async () => {
@@ -211,7 +116,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim() || !anonKey.trim()) {
-      setTestResult({ success: false, message: '请先在「连接配置」中填入 Supabase URL 和 Key' });
+      setTestResult({ success: false, message: '请先在「自定义服务器」中填入 Supabase URL 和 Key' });
+      setShowAdvanced(true);
       setActiveTab('config');
       return;
     }
@@ -226,6 +132,7 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
       supabaseAnonKey: anonKey.trim(),
       enabled: true,
       userEmail: loggedInEmail,
+      lastSyncedAt,
     });
 
     setAuthLoading(true);
@@ -237,10 +144,9 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
     setAuthLoading(false);
     setTestResult({ success: res.success, message: res.message });
 
-    if (res.success && res.user?.email) {
+    if (res.success && res.hasSession && res.user?.email) {
       setLoggedInEmail(res.user.email);
       setPassword('');
-      syncManager.initRealtimeSubscription();
       onSyncTriggered?.();
     }
   };
@@ -248,24 +154,16 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
   const handleSignOut = async () => {
     await signOutAccount();
     setLoggedInEmail(null);
-    setTestResult({ success: true, message: '已退出当前邮箱账号' });
+    onSignedOut?.();
+    setTestResult({ success: true, message: '已安全退出账号并清空本地缓存，可放心切换其他账号登录。' });
   };
 
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(SQL_SCHEMA);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
-  };
-
-  const handleCopyMobileQuickLink = () => {
-    if (!url.trim() || !anonKey.trim()) return;
-    const base = window.location.origin.startsWith('http')
-      ? `${window.location.origin}${window.location.pathname}`
-      : 'https://leoliaowenbo-tech.github.io/flashlist/';
-    const quickUrl = `${base}?sync_url=${encodeURIComponent(url.trim())}&sync_key=${encodeURIComponent(anonKey.trim())}`;
-    navigator.clipboard.writeText(quickUrl);
-    setCopiedMobileLink(true);
-    setTimeout(() => setCopiedMobileLink(false), 2500);
+  const handleCopySql = async () => {
+    const ok = await copyTextToClipboard(SQL_SCHEMA);
+    if (ok) {
+      setCopiedSql(true);
+      setTimeout(() => setCopiedSql(false), 2000);
+    }
   };
 
   return (
@@ -294,6 +192,8 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                       ? 'bg-amber-50 text-amber-600 border border-amber-200'
                       : syncStatus === 'offline'
                       ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : syncStatus === 'error'
+                      ? 'bg-rose-50 text-rose-600 border border-rose-200'
                       : 'bg-slate-100 text-slate-500 border border-slate-200'
                   }`}
                 >
@@ -303,11 +203,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                     ? '● 正在同步'
                     : syncStatus === 'offline'
                     ? `○ 离线暂存 (${pendingSyncCount})`
+                    : syncStatus === 'error'
+                    ? '● 同步异常'
                     : '○ 未连接'}
                 </span>
               </h2>
               <p className="text-[11px] text-slate-400 truncate">
-                iPhone 与 Mac 实时双向同步 · 离线改动自动排队重传
+                Mac / Windows / 手机 实时双向同步 · 离线改动自动排队重传
               </p>
             </div>
           </div>
@@ -394,6 +296,11 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   <p className="text-[11px] text-emerald-700 leading-relaxed">
                     ✓ 你的所有任务、清单与自动打标规则已受账号级权限保护（RLS），只有登录此邮箱的设备才能读取和同步。
                   </p>
+                  {lastSyncedAt && (
+                    <p className="text-[11px] text-emerald-600/80">
+                      上次同步：{new Date(lastSyncedAt).toLocaleString('zh-CN')}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleAuthSubmit} className="space-y-3.5">
@@ -482,6 +389,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                 </p>
               </div>
 
+              {syncError && !testResult && (
+                <div className="p-3 rounded-xl text-xs flex items-start gap-2 bg-rose-50 text-rose-700 border border-rose-200">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>同步异常：{syncError}</span>
+                </div>
+              )}
+
               {testResult && (
                 <div
                   className={`p-3 rounded-xl text-xs flex items-start gap-2 ${
@@ -529,6 +443,13 @@ export const SyncSettingsModal: React.FC<SyncSettingsModalProps> = ({
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono"
                 />
               </div>
+
+              {syncError && !testResult && (
+                <div className="p-3 rounded-xl text-xs flex items-start gap-2 bg-rose-50 text-rose-700 border border-rose-200">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>同步异常：{syncError}</span>
+                </div>
+              )}
 
               {testResult && (
                 <div

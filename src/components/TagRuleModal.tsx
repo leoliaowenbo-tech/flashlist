@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Tag, Plus, RotateCcw, Check, Sparkles, AlertCircle, Trash2, Tag as TagIcon } from 'lucide-react';
 import { TagRule, getTagRules, saveTagRules, DEFAULT_TAG_RULES } from '../utils/tagRecognizer';
+import { syncManager } from '../services/syncService';
 
 interface TagRuleModalProps {
   isOpen: boolean;
@@ -23,6 +24,14 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
   const [newTagKeywords, setNewTagKeywords] = useState('');
   const [addTagError, setAddTagError] = useState('');
 
+  // 二次确认状态（替代 window.confirm，防止 Windows Electron 焦点丢失）
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       setRules(getTagRules());
@@ -31,6 +40,7 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
       setNewTagName('');
       setNewTagKeywords('');
       setAddTagError('');
+      setConfirmDialog(null);
     }
   }, [isOpen]);
 
@@ -68,9 +78,15 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
 
   const handleDeleteRule = (ruleIndex: number) => {
     const targetTag = rules[ruleIndex].tag;
-    if (confirm(`确定要移除标签规则 "#${targetTag}" 吗？（不会影响已有任务上的该标签）`)) {
-      setRules(prev => prev.filter((_, i) => i !== ruleIndex));
-    }
+    setConfirmDialog({
+      title: `移除规则 #${targetTag}`,
+      message: `确定要移除标签规则「#${targetTag}」吗？（不会影响已有任务上的该标签）`,
+      confirmLabel: '确认移除',
+      onConfirm: () => {
+        setRules(prev => prev.filter((_, i) => i !== ruleIndex));
+        setConfirmDialog(null);
+      },
+    });
   };
 
   const handleToggleRule = (index: number) => {
@@ -112,17 +128,25 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
   };
 
   const handleResetToDefault = () => {
-    if (confirm('确定要恢复默认的 10 大分类关键词规则吗？已有的自定义词汇将被重置。')) {
-      setRules(DEFAULT_TAG_RULES);
-      saveTagRules(DEFAULT_TAG_RULES);
-      onRulesUpdated?.();
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 2000);
-    }
+    setConfirmDialog({
+      title: '重置为默认规则',
+      message: '确定要恢复默认关键词打标规则吗？已有的自定义词汇将被重置。',
+      confirmLabel: '确认重置',
+      onConfirm: () => {
+        setRules(DEFAULT_TAG_RULES);
+        saveTagRules(DEFAULT_TAG_RULES);
+        syncManager.pushTagRules(DEFAULT_TAG_RULES);
+        onRulesUpdated?.();
+        setConfirmDialog(null);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 2000);
+      },
+    });
   };
 
   const handleSave = () => {
     saveTagRules(rules);
+    syncManager.pushTagRules(rules);
     onRulesUpdated?.();
     setSaveSuccess(true);
     setTimeout(() => {
@@ -132,7 +156,7 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-slate-200/90 overflow-hidden animate-in fade-in duration-200">
         {/* 标题栏 */}
         <div className="px-6 py-4 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/70 shrink-0">
@@ -324,7 +348,7 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
                         }))
                       }
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                           e.preventDefault();
                           handleAddKeyword(ruleIdx);
                         }
@@ -348,8 +372,8 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
         </div>
 
         {/* 底部按钮栏 */}
-        <div className="px-6 py-3 border-t border-slate-200/80 flex items-center justify-between bg-slate-50/70 shrink-0">
-          <div className="flex items-center gap-2">
+        <div className="px-6 py-3 border-t border-slate-200/80 flex items-center justify-between flex-wrap gap-2 bg-slate-50/70 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleResetToDefault}
@@ -362,6 +386,7 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
               type="button"
               onClick={() => {
                 saveTagRules(rules);
+                syncManager.pushTagRules(rules);
                 onRulesUpdated?.();
                 setSaveSuccess(true);
                 setTimeout(() => setSaveSuccess(false), 2000);
@@ -398,6 +423,38 @@ export const TagRuleModal: React.FC<TagRuleModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 内置确认对话框（替代原生 window.confirm） */}
+      {confirmDialog && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl w-80 max-w-full p-5 border border-slate-100 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className="text-sm font-bold text-slate-800">{confirmDialog.title}</h4>
+            <p className="text-xs text-slate-500 mt-2 leading-relaxed">{confirmDialog.message}</p>
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className="px-3.5 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
+              >
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

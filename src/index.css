@@ -295,4 +295,30 @@
   }
 }
 
+/* 报告打印 / 另存为 PDF 完整展开样式（避免 h-screen + overflow-hidden 截断为单页） */
+@media print {
+  html,
+  body,
+  #root,
+  .h-dvh-safe {
+    height: auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  pre {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+  }
+}
+
 

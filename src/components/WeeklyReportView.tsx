@@ -37,10 +37,12 @@ import {
   downloadReportFile,
   ExportFormatStyle,
   getAvailableWeeksWithTaskCounts,
-  AvailableWeekOption
+  AvailableWeekOption,
+  matchSubsection
 } from '../utils/weeklyReportGenerator';
-import { extractTaskMetadata, rephraseTaskToReportLanguage, KNOWN_SCHOOLS } from '../utils/localReportRephraser';
-import { format, addWeeks, subWeeks, parseISO, startOfDay, endOfDay } from 'date-fns';
+import { extractTaskMetadata, rephraseTaskToReportLanguage } from '../utils/localReportRephraser';
+import { printCurrentReport } from '../utils/clipboardAndExport';
+import { format, subWeeks, parseISO, startOfDay, endOfDay, isValid } from 'date-fns';
 
 interface WeeklyReportViewProps {
   tasks: Task[];
@@ -69,8 +71,8 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
   const [includeDue, setIncludeDue] = useState<boolean>(true);
   const [includeCreated, setIncludeCreated] = useState<boolean>(false);
 
-  // 本地周报语言规范转述开关 (默认开启：自动抽取学校、课程书名号、规范完成动作)
-  const [enableRephrasing, setEnableRephrasing] = useState<boolean>(true);
+  // 本地周报语言规范转述开关 (默认关闭以保留用户原始任务表述，可一键开启规范化)
+  const [enableRephrasing, setEnableRephrasing] = useState<boolean>(false);
 
   // 模板示例预览模式标识 (为 true 时显示模板示例，切换周自动退出该模式并加载真实任务)
   const [isExampleMode, setIsExampleMode] = useState<boolean>(false);
@@ -82,6 +84,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
   const [formatStyle, setFormatStyle] = useState<ExportFormatStyle>('standard');
   const [withNumbering, setWithNumbering] = useState<boolean>(true); // 默认自动换行并加 1. 2. 3. 序号
   const [isDirectEditing, setIsDirectEditing] = useState<boolean>(false);
+  const [hasManualEdits, setHasManualEdits] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>('');
   const [activeMobileTab, setActiveMobileTab] = useState<'organize' | 'preview'>('preview');
 
@@ -106,13 +109,15 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
       try {
         const s = startOfDay(parseISO(customStart));
         const e = endOfDay(parseISO(customEnd));
-        return {
-          start: s,
-          end: e,
-          displayLabel: `自定义范围 (${customStart} ~ ${customEnd})`,
-          year: s.getFullYear(),
-          isoWeek: 0,
-        };
+        if (isValid(s) && isValid(e)) {
+          return {
+            start: s,
+            end: e,
+            displayLabel: `自定义范围 (${customStart} ~ ${customEnd})`,
+            year: s.getFullYear(),
+            isoWeek: 0,
+          };
+        }
       } catch (err) {
         // fallback
       }
@@ -130,6 +135,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
     });
     setReportItems(items);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
     setIsExampleMode(false);
   };
 
@@ -162,22 +168,23 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
     currentWeekInfo.end.getTime(), 
     includeCompleted, 
     includeDue,
-    tasks.length
+    tasks
   ]);
 
-  // 联动更新预览文本
+  // 联动更新预览文本（保留自由编辑时的手动改动，避免退出编辑时丢失）
   useEffect(() => {
-    if (!isDirectEditing) {
+    if (!hasManualEdits) {
       const generated = generateWeeklyReportContent(reportItems, formatStyle, { withNumbering });
       setEditedText(generated);
     }
-  }, [reportItems, formatStyle, withNumbering, isDirectEditing]);
+  }, [reportItems, formatStyle, withNumbering, hasManualEdits]);
 
   // 载入模板示例数据 (供用户参考排版)
   const handleLoadTemplateExample = () => {
     setIsExampleMode(true);
     setReportItems(TEMPLATE_EXAMPLE_ITEMS);
     setIsDirectEditing(false);
+    setHasManualEdits(false);
     showToast('已载入周报标准模板示例数据（仅供参考格式）');
   };
 
@@ -206,21 +213,29 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
 
     setReportItems(prev => [...prev, newItem]);
     setNewInputs(prev => ({ ...prev, [textKey]: '' }));
+    setHasManualEdits(false);
   };
 
   // 删除周报条目
   const handleDeleteItem = (itemId: string) => {
     setReportItems(prev => prev.filter(i => i.id !== itemId));
+    setHasManualEdits(false);
   };
 
-  // 修改条目分类板块
+  // 修改条目分类板块（若移入包含子分类的售后服务板块，自动匹配子分类防止条目隐身）
   const handleMoveSection = (itemId: string, newSectionId: string, newSubSectionId?: string) => {
+    const targetSection = REPORT_SECTIONS.find((s) => s.id === newSectionId);
     setReportItems(prev => prev.map(i => {
       if (i.id === itemId) {
-        return { ...i, sectionId: newSectionId, subSectionId: newSubSectionId };
+        const resolvedSub =
+          targetSection?.hasSubsections && targetSection.subsections
+            ? newSubSectionId || matchSubsection(i.rawTitle || i.title, targetSection.subsections)
+            : newSubSectionId;
+        return { ...i, sectionId: newSectionId, subSectionId: resolvedSub };
       }
       return i;
     }));
+    setHasManualEdits(false);
   };
 
   // 保存内联编辑
@@ -232,6 +247,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
         }
         return i;
       }));
+      setHasManualEdits(false);
     }
     setEditingItemId(null);
     setEditingItemText('');
@@ -239,9 +255,10 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
 
   // 一键复制
   const handleCopy = async () => {
-    const textToCopy = isDirectEditing 
-      ? editedText 
-      : generateWeeklyReportContent(reportItems, formatStyle, { withNumbering });
+    const textToCopy =
+      hasManualEdits || isDirectEditing
+        ? editedText
+        : generateWeeklyReportContent(reportItems, formatStyle, { withNumbering });
     const success = await copyReportToClipboard(textToCopy);
     if (success) {
       setCopied(true);
@@ -254,9 +271,10 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
 
   // 导出文本文件 (.txt)
   const handleExportTxt = () => {
-    const content = isDirectEditing 
-      ? editedText 
-      : generateWeeklyReportContent(reportItems, formatStyle, { withNumbering });
+    const content =
+      hasManualEdits || isDirectEditing
+        ? editedText
+        : generateWeeklyReportContent(reportItems, formatStyle, { withNumbering });
     const filename = `${currentWeekInfo.displayLabel.replace(/[\s\(\)~:]+/g, '_')}_工作周报.txt`;
     downloadReportFile(filename, content, 'text/plain;charset=utf-8');
     showToast(`已导出 ${filename}`);
@@ -272,7 +290,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
 
   // 打印或另存为 PDF
   const handlePrint = () => {
-    window.print();
+    printCurrentReport();
   };
 
   const showToast = (msg: string) => {
@@ -285,9 +303,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
   const activeSectionsCount = REPORT_SECTIONS.filter(s => reportItems.some(i => i.sectionId === s.id)).length;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden text-slate-800">
+    <div className="flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden text-slate-800 print:overflow-visible print:bg-white">
       {/* 顶部操作与周控制栏 - 单行紧凑高适用性布局，严防爆框折行 */}
-      <header className="bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 flex items-center justify-between flex-wrap gap-2 shadow-2xs">
+      <header className="bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 flex items-center justify-between flex-wrap gap-2 shadow-2xs print:hidden">
         {/* 左侧：标题、徽章与日报/周报切换 */}
         <div className="flex items-center gap-2 shrink-0">
           {(onSwitchToDaily || onSwitchToMonthly) && (
@@ -357,6 +375,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
               className="bg-white border border-slate-200 text-xs font-medium text-slate-800 rounded-lg px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer max-w-[165px] truncate"
               title="下拉切换任意周"
             >
+              {!useCustomRange && !availableWeeks.some((w) => w.offset === weekOffset) && (
+                <option value={weekOffset}>{currentWeekInfo.displayLabel}</option>
+              )}
               {availableWeeks.map((w) => (
                 <option key={w.offset} value={w.offset}>
                   {w.displayLabel}
@@ -421,7 +442,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                 ? 'bg-amber-100 text-amber-900 border-amber-300 font-bold'
                 : 'text-amber-700 bg-amber-50 hover:bg-amber-100/80 border-amber-200'
             }`}
-            title="查看 11 个板块标准业务模板参考示例"
+            title={`查看 ${REPORT_SECTIONS.length} 个板块标准业务模板参考示例`}
           >
             <BookOpen size={13} className="text-amber-600" />
             <span>{isExampleMode ? '模板中' : '模板示例'}</span>
@@ -440,7 +461,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
             className={`flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-lg shadow-xs transition-all ${
               copied
                 ? 'bg-emerald-600 text-white'
-                : 'bg-blue-600 text-white hover:bg-blue-700 active:scale-98'
+                : 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95'
             }`}
             title="一键复制周报全文"
           >
@@ -496,7 +517,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
       )}
 
       {/* 手机端 Tab 切换 */}
-      <div className="md:hidden flex border-b border-slate-200 bg-white">
+      <div className="md:hidden flex border-b border-slate-200 bg-white print:hidden">
         <button
           onClick={() => setActiveMobileTab('preview')}
           className={`flex-1 py-2 text-xs font-medium border-b-2 text-center transition-colors ${
@@ -520,9 +541,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
       </div>
 
       {/* 主工作区：左侧结构化分类整理 + 右侧实时周报文本预览 */}
-      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden print:overflow-visible">
         {/* 左侧：结构化板块管理面板 */}
-        <div className={`w-full md:w-[48%] lg:w-[45%] min-h-0 min-w-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden ${
+        <div className={`w-full md:w-[48%] lg:w-[45%] min-h-0 min-w-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden print:hidden ${
           activeMobileTab === 'organize' ? 'flex' : 'hidden md:flex'
         }`}>
           {/* 左侧头部筛选与统计 */}
@@ -530,7 +551,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
             <div className="flex items-center gap-2 text-slate-600">
               <span className="font-semibold text-slate-700">共 {totalItemsCount} 项工作</span>
               <span className="text-slate-300">|</span>
-              <span className="text-[11px] text-slate-500">覆盖 {activeSectionsCount}/11 个板块</span>
+              <span className="text-[11px] text-slate-500">覆盖 {activeSectionsCount}/{REPORT_SECTIONS.length} 个板块</span>
             </div>
 
             <div className="flex items-center gap-2.5 text-[11px] text-slate-500">
@@ -639,7 +660,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                                       autoFocus
                                       value={editingItemText}
                                       onChange={(e) => setEditingItemText(e.target.value)}
-                                      onKeyDown={(e) => e.key === 'Enter' && handleSaveInlineEdit(item.id)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleSaveInlineEdit(item.id);
+                                      }}
                                       className="flex-1 px-2 py-1 bg-white border border-blue-500 rounded text-xs focus:outline-none"
                                     />
                                     <button
@@ -724,7 +747,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                             placeholder={`添加工作项到 [${section.categoryName}]...`}
                             value={newInputs[section.id] || ''}
                             onChange={(e) => setNewInputs({ ...newInputs, [section.id]: e.target.value })}
-                            onKeyDown={(e) => e.key === 'Enter' && handleAddItem(section.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleAddItem(section.id);
+                            }}
                             className="flex-1 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white placeholder:text-slate-400"
                           />
                           <button
@@ -807,7 +832,9 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                                   placeholder={`补充 ${sub.title.replace('：', '')}...`}
                                   value={newInputs[subInputKey] || ''}
                                   onChange={(e) => setNewInputs({ ...newInputs, [subInputKey]: e.target.value })}
-                                  onKeyDown={(e) => e.key === 'Enter' && handleAddItem(section.id, sub.id)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) handleAddItem(section.id, sub.id);
+                                  }}
                                   className="flex-1 px-2 py-1 text-xs bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-slate-400"
                                 />
                                 <button
@@ -831,17 +858,18 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
         </div>
 
         {/* 右侧：实时周报预览与全文编辑导出 */}
-        <div className={`flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden ${
+        <div className={`flex-1 min-h-0 min-w-0 flex flex-col bg-slate-50 overflow-hidden print:overflow-visible print:bg-white ${
           activeMobileTab === 'preview' ? 'flex' : 'hidden md:flex'
         }`}>
-          {/* 预览顶栏控制区 - 单行紧凑高适用性布局 */}
-          <div className="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+          {/* 预览顶栏控制区 - 支持窄屏自动换行 */}
+          <div className="min-h-11 px-3 py-1.5 bg-white border-b border-slate-200 flex items-center justify-between flex-wrap gap-2 shrink-0 print:hidden">
             {/* 排版格式切换与自动序号控制 */}
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/50">
                 <button
                   onClick={() => {
                     setFormatStyle('standard');
+                    setHasManualEdits(false);
                     setIsDirectEditing(false);
                   }}
                   className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
@@ -855,6 +883,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                 <button
                   onClick={() => {
                     setFormatStyle('markdown');
+                    setHasManualEdits(false);
                     setIsDirectEditing(false);
                   }}
                   className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${
@@ -871,6 +900,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                 onClick={() => {
                   const next = !withNumbering;
                   setWithNumbering(next);
+                  setHasManualEdits(false);
                   setIsDirectEditing(false);
                   showToast(next ? '已开启 1. 2. 3. 序号' : '已关闭序号');
                 }}
@@ -920,19 +950,22 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
           </div>
 
           {/* 实时文本区域 */}
-          <div className="flex-1 min-h-0 flex flex-col p-3 bg-slate-50">
-            <div className="flex-1 min-h-0 flex flex-col w-full">
+          <div className="flex-1 min-h-0 flex flex-col p-3 bg-slate-50 print:p-0 print:bg-white print:overflow-visible">
+            <div className="flex-1 min-h-0 flex flex-col w-full print:overflow-visible">
               {/* 白色卡片容器 */}
-              <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
+              <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col print:border-0 print:shadow-none print:overflow-visible">
                 {isDirectEditing ? (
                   <textarea
                     value={editedText}
-                    onChange={(e) => setEditedText(e.target.value)}
+                    onChange={(e) => {
+                      setEditedText(e.target.value);
+                      setHasManualEdits(true);
+                    }}
                     className="flex-1 min-h-0 w-full p-4 font-mono text-xs leading-relaxed text-slate-800 focus:outline-none resize-none overflow-y-auto"
                     placeholder="可在此自由调整周报文字..."
                   />
                 ) : (
-                  <div className="flex-1 min-h-0 min-w-0 p-4 overflow-y-auto overflow-x-hidden select-text font-sans">
+                  <div className="flex-1 min-h-0 min-w-0 p-4 overflow-y-auto overflow-x-hidden select-text font-sans print:overflow-visible print:p-0">
                     <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-loose text-slate-800 tracking-normal">
                       {editedText}
                     </pre>
@@ -940,19 +973,29 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
                 )}
               </div>
 
-              {/* 底部信息与复制按钮 (固定在卡片底部，shrink-0，绝不挤压或被挤出屏幕！) */}
-              <div className="mt-2.5 shrink-0 flex items-center justify-between text-xs text-slate-500 px-1">
+              {/* 底部信息与复制/导出按钮 (固定在卡片底部，shrink-0，绝不挤压或被挤出屏幕！) */}
+              <div className="mt-2.5 shrink-0 flex items-center justify-between text-xs text-slate-500 px-1 gap-2 print:hidden">
                 <span className="text-[11px] text-slate-500 truncate">
                   共 {editedText.length} 字符 · {totalItemsCount} 项工作事项
                 </span>
 
-                <button
-                  onClick={handleCopy}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all active:scale-98 shrink-0"
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                  <span>{copied ? '已复制！' : '复制周报文本'}</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportMd}
+                    className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-medium text-xs rounded-lg transition-colors hidden sm:inline-flex items-center gap-1"
+                  >
+                    <Download size={12} />
+                    <span>导出 .md</span>
+                  </button>
+                  <button
+                    onClick={handleCopy}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-all active:scale-95 shrink-0"
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copied ? '已复制！' : '复制周报文本'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -961,7 +1004,7 @@ export const WeeklyReportView: React.FC<WeeklyReportViewProps> = ({
 
       {/* 消息 Toast 反馈提示 */}
       {copyToast && (
-        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150 backdrop-blur-xs">
+        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150 backdrop-blur-sm print:hidden">
           <CheckCircle2 size={15} className="text-emerald-400" />
           <span>{copyToast}</span>
         </div>

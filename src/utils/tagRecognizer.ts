@@ -11,73 +11,28 @@ export interface MatchedTag {
 
 export const DEFAULT_TAG_RULES: TagRule[] = [
   {
-    tag: '三大图谱建设',
-    keywords: ['图谱', '知识图谱', '问题图谱', '能力图谱', '素质图谱', '思政点', '知识库', '知识点关联', '外链挂载', '教材上传'],
+    tag: '工作',
+    keywords: ['汇报', '周报', '月报', '日报', '方案', '项目', '客户', '需求', '验收', '上线', '交付'],
     enabled: true,
   },
   {
-    tag: '智能体建设',
-    keywords: ['智能体', '学伴', '助手', '3D建模', '大亨', 'Agent'],
+    tag: '会议',
+    keywords: ['会议', '例会', '周会', '启动会', '沟通', '宣讲', '培训', '工作坊', '答疑'],
     enabled: true,
   },
   {
-    tag: '指令库（ai工具箱）',
-    keywords: ['指令', '指令库', '百宝箱', '百宝', '批改', 'Prompt', '提示词'],
+    tag: '学习',
+    keywords: ['学习', '课程', '复习', '阅读', '读书', '笔记', '论文', '考试'],
     enabled: true,
   },
   {
-    tag: '数字人任务',
-    keywords: ['数字人', '虚拟人', '形象生成', '卡通形象', '数字人视频'],
+    tag: '生活',
+    keywords: ['买菜', '健身', '体检', '医院', '快递', '缴费', '机票', '酒店', '聚餐'],
     enabled: true,
   },
   {
-    tag: '知识碎片库',
-    keywords: ['切片', '习题', '习题库', '出题', '录入', '视频转码'],
-    enabled: true,
-  },
-  {
-    tag: '售前',
-    keywords: ['售前', '启动会', '方案', '对接', '建设方案', '试用'],
-    enabled: true,
-  },
-  {
-    tag: '课程需求汇总',
-    keywords: ['需求', '【需求】', '功能需求', '新问题', '进度汇报'],
-    enabled: true,
-  },
-  {
-    tag: '课程应用（如培训等）',
-    keywords: ['培训', '工作坊', '教研室', '讲座', '录屏', '案例分享'],
-    enabled: true,
-  },
-  {
-    tag: '售后服务和其他工作',
-    keywords: ['售后', '名单', '班级信息', '权限', '账号', '申报', '例会', '会议'],
-    enabled: true,
-  },
-  {
-    tag: '验收交付',
-    keywords: ['验收', '交付', '结项', '亮点撰写', '成果汇编'],
-    enabled: true,
-  },
-  {
-    tag: '新建AI课程',
-    keywords: ['新建课程', '新建AI课程', '建课', '新开课程'],
-    enabled: true,
-  },
-  {
-    tag: 'AI课门户设计',
-    keywords: ['门户', '门户设计', '门户建设', '规范化搭建', '智慧课程整体门户'],
-    enabled: true,
-  },
-  {
-    tag: '课程成果',
-    keywords: ['成果', '获奖', '比赛', '教学成果', '成果汇编'],
-    enabled: true,
-  },
-  {
-    tag: '下周核心工作',
-    keywords: ['下周', '下周计划', '下周工作', '后续计划'],
+    tag: '重要',
+    keywords: ['紧急', '重要', '截止', 'DDL', '签字', '报销', '发票', '合同'],
     enabled: true,
   },
 ];
@@ -87,9 +42,9 @@ const STORAGE_KEY_TAG_RULES = 'flashlist_auto_tag_rules';
 export function getTagRules(): TagRule[] {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_TAG_RULES);
-    if (saved) {
+    if (saved !== null) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }

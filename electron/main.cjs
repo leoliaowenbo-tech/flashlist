@@ -41,8 +41,16 @@ public class FlashListWinVoice {
 [FlashListWinVoice]::TriggerWinH()
 `;
 
+    const psExe = path.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe'
+    );
+
     execFile(
-      'powershell.exe',
+      psExe,
       ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
       { windowsHide: true, timeout: 8000 },
       (err) => {

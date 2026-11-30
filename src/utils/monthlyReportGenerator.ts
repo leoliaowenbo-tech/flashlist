@@ -6,13 +6,17 @@ import {
   addMonths,
   startOfDay,
   endOfDay,
+  parseISO,
+  isValid,
 } from 'date-fns';
 import {
   KNOWN_SCHOOLS,
   KNOWN_COURSES,
   isSecondaryCollegeName,
+  sanitizeGenericSchoolCandidate,
 } from './localReportRephraser';
 import { isTaskInDateRange } from './weeklyReportGenerator';
+import { copyTextToClipboard } from './clipboardAndExport';
 
 /**
  * 月报第一大板块「1. AI课程内容建设」下的 8 个标准子模块 ID
@@ -78,7 +82,7 @@ export const MONTHLY_SUBSECTIONS: MonthlySubSectionDef[] = [
     tags: ['指令库（ai工具箱）', 'AI工具箱', '百宝箱'],
     keywords: [
       '工具箱', '百宝箱', '教学百宝箱', '指令库', '提示词', 'prompt',
-      '互动应用', 'html互动', '问题引导', '测试工具', '豆秀绿',
+      '互动应用', 'html互动', '问题引导', '测试工具',
     ],
     isCourseCentric: true,
   },
@@ -400,19 +404,20 @@ export function findSchoolMentionsInLine(line: string): SchoolMention[] {
     }
   }
 
-  // 2. 通用高校正则兜底（识别未收录的 xx大学 / xx学院，严格过滤二级院系与动宾短语）
-  const genericReg = /([\u4e00-\u9fa5]{2,12}(?:大学|学院|高等专科学校))/g;
+  // 2. 通用高校正则兜底（识别未收录的 xx大学 / xx学院，自动剥离前置动词并拆分二级院系）
+  const genericReg = /([\u4e00-\u9fa5]{2,14}(?:大学|学院|高等专科学校))/g;
   const INVALID_SCHOOL_SUBSTR =
-    /(?:打造|结合|助力|带动|对接|形成|扭转|必须|加上|资源包|同时|两位|团队|不仅|更为|中国大学|二级|下属|各个|相关|为学院|和学院|的学院|到学院|向学院|给学院|对学院)/;
+    /(?:打造|结合|助力|带动|形成|扭转|必须|加上|资源包|同时|两位|团队|不仅|更为|中国大学|二级|下属|各个|相关|为学院|和学院|的学院|到学院|向学院|给学院|对学院)/;
   let gm: RegExpExecArray | null;
   while ((gm = genericReg.exec(line)) !== null) {
-    const candidate = gm[1];
-    const s = gm.index;
+    const rawCandidate = gm[1];
+    const candidate = sanitizeGenericSchoolCandidate(rawCandidate);
+    if (!candidate) continue;
+    if (INVALID_SCHOOL_SUBSTR.test(candidate)) continue;
+    const offsetInside = rawCandidate.indexOf(candidate);
+    const s = gm.index + (offsetInside >= 0 ? offsetInside : 0);
     const e = s + candidate.length;
     if (!isRangeFree(s, e)) continue;
-    if (isSecondaryCollegeName(candidate)) continue;
-    if (INVALID_SCHOOL_SUBSTR.test(candidate)) continue;
-    if (/^(?:各|本|该|某|此|学院|大学)/.test(candidate)) continue;
     markRange(s, e);
     mentions.push({ school: candidate, start: s, end: e });
   }
@@ -433,8 +438,8 @@ export function findCourseMentionsInLine(line: string): CourseMention[] {
   const courses: CourseMention[] = [];
   const occupied = new Array<boolean>(line.length).fill(false);
 
-  // 1. 提取所有《...》中的课程（排除明显不是课程的方案/文件标题）
-  const bookReg = /[《<]([^》>]{1,28})[》>]/g;
+  // 1. 提取所有中文《...》中的课程（不匹配 ASCII <...> 以防误把 HTML 标签当课程）
+  const bookReg = /《([^》]{1,28})》/g;
   let bm: RegExpExecArray | null;
   while ((bm = bookReg.exec(line)) !== null) {
     const rawName = bm[1].trim();
@@ -487,8 +492,8 @@ export function findCourseMentionsInLine(line: string): CourseMention[] {
 
 /**
  * 跨任务构建「课程名 -> 所属高校」知识映射表
- * 解决痛点：用户在第 1 周写了“贵州理工学院《高分子物理》建课”，第 3 周只写“《高分子物理》完成图谱修改”时，
- * 无需外部 API 即可通过本地历史任务自动反推《高分子物理》归属“贵州理工学院”！
+ * 解决痛点：用户在第 1 周写了“示例大学《课程A》建课”，第 3 周只写“《课程A》完成图谱修改”时，
+ * 无需外部 API 即可通过本地历史任务自动反推《课程A》归属“示例大学”！
  */
 export function buildCourseToSchoolMap(
   allTasks: Task[],
@@ -559,7 +564,7 @@ export interface TaskMonthlyClassification {
 
 /**
  * 多标签分类器：判断一条任务涉及月报的哪些具体模块
- * 支持一条任务同时命中多个模块（例如：“贵理工《高分子物理》完成图谱与数字人建设”同时计入图谱和数字人）
+ * 支持一条任务同时命中多个模块（例如：“示例大学《课程A》完成图谱与数字人建设”同时计入图谱和数字人）
  */
 export function classifyTaskForMonthly(task: Task): TaskMonthlyClassification {
   // 仅依据任务标题与标签分类，绝不扫描 task.desc 中的长篇方案原文或会议纪要
@@ -700,13 +705,16 @@ export function extractSchoolCoursePairsFromText(
         addCourse(resolvedSchool, cm.course);
       }
     } else if (schools.length > 0) {
-      // 该行提到了高校，但没有具体《课程名》（如：“贵州师范大学数学科学学院教师培训工作坊”或“完成贵州大学30门课程图谱检查”）
+      // 该行提到了高校，但没有具体《课程名》
       const cleanedNote = cleanSchoolActionNote(line, schools.map((s) => s.school));
       for (const sm of schools) {
         if (cleanedNote) {
           schoolNotes.set(sm.school, cleanedNote);
         }
       }
+    } else if (line.length <= 45) {
+      // 既未写高校也未写《课程名》的已归类工作，暂归入待归属院校防止静默丢弃
+      schoolNotes.set(OTHER_SCHOOL_LABEL, line);
     }
   }
 
@@ -747,7 +755,7 @@ function synthesizeSpecialtyForSchool(school: string, schoolTasks: Task[]): stri
 
   for (const t of schoolTasks) {
     const rawText = (t.title || '').replace(/#\S+/g, '').trim();
-    // 先剥离所有高校全称与简称，避免高校名与二级学院粘连（如“贵理工材料学院” -> “材料学院”）
+    // 先剥离所有高校全称与简称，避免高校名与二级学院粘连（如“示例大学材料学院” -> “材料学院”）
     let cleanText = rawText;
     for (const { alias } of SORTED_SCHOOL_ALIASES) {
       cleanText = cleanText.replace(new RegExp(escapeRegExp(alias), 'gi'), ' ');
@@ -756,7 +764,7 @@ function synthesizeSpecialtyForSchool(school: string, schoolTasks: Task[]): stri
       cleanText = cleanText.replace(new RegExp(escapeRegExp(school), 'g'), ' ');
     }
 
-    // 若用户直接写了规范格式（如“贵州理工学院 材料学院、资环学院、化工学院三大专业建设+专业智能体搭建”），记录后半段
+    // 若用户直接写了规范格式（如“示例大学 某学院智慧专业建设+专业智能体搭建”），记录后半段
     const directFormatted = cleanSchoolActionNote(t.title || '', [school]);
     if (/(?:专业建设|专业智能体)/.test(directFormatted) && directFormatted.includes('+')) {
       if (!rawSnippets.includes(directFormatted)) {
@@ -1091,7 +1099,7 @@ export function aggregateTasksToMonthlyReport(
 }
 
 /**
- * 辅助解析用户在输入框手动粘贴的一行内容（如 "贵理工《高分子物理》《物理化学1》"），供快速增量归并
+ * 辅助解析用户在输入框手动粘贴的一行内容（如 "示例大学《课程A》《课程B》"），供快速增量归并
  */
 export function parseQuickCourseInput(
   rawInput: string,
@@ -1272,26 +1280,7 @@ export function generateMonthlyReportContent(
  * 复制月报文本到剪贴板（遵循无焦点丢失的无障碍回退策略）
  */
 export async function copyMonthlyReportToClipboard(text: string): Promise<boolean> {
-  if (!text) return false;
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const field = Object.assign(document.createElement('textarea'), { value: text });
-    field.setAttribute('readonly', '');
-    field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
-    document.body.append(field);
-    field.select();
-    try {
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      field.remove();
-      previousFocus?.focus({ preventScroll: true });
-    }
-  }
+  return copyTextToClipboard(text);
 }
 
 // ============================================================================
@@ -1322,6 +1311,17 @@ export function getMonthRawTasks(
 function getTaskDateStr(t: Task): string {
   const raw = t.completed ? t.completedAt || t.dueDate : t.dueDate || t.createdAt;
   if (!raw) return '';
+  // 若为带时区的完整 ISO 时间戳，按本地时区格式化，避免 UTC+8 凌晨任务被误算到前一天
+  if (raw.length > 10) {
+    try {
+      const d = parseISO(raw);
+      if (isValid(d)) {
+        return format(d, 'yyyy-MM-dd');
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   return raw.slice(0, 10);
 }
 

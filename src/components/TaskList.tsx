@@ -70,6 +70,18 @@ interface WeekGroup {
   tasks: Task[];
 }
 
+const WEEKDAY_CN = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+export function compareTaskPriority(a: Task, b: Task): number {
+  if (a.pinned !== b.pinned) {
+    return a.pinned ? -1 : 1;
+  }
+  const priorityWeight: Record<Priority, number> = { p1: 1, p2: 2, p3: 3, p4: 4 };
+  const diff = (priorityWeight[a.priority] || 4) - (priorityWeight[b.priority] || 4);
+  if (diff !== 0) return diff;
+  return compareTaskDateAsc(a, b);
+}
+
 /**
  * 核心自动排序：从旧到新（升序）
  * 1. 截止日期早的排前面 (如 8月14日 < 10月15日 < 10月16日)
@@ -170,9 +182,17 @@ export const TaskListSection: React.FC<TaskListProps> = ({
     }
   }, [currentView, currentListId]);
 
-  const quickInputRef = useRef<HTMLInputElement>(null);
+  // 当所选清单被删除时，自动回退到收集箱
+  useEffect(() => {
+    if (quickListId !== 'inbox' && !lists.some((l) => l.id === quickListId)) {
+      setQuickListId('inbox');
+    }
+  }, [lists, quickListId]);
 
-  // 语音识别集成
+  const quickInputRef = useRef<HTMLInputElement>(null);
+  const speechBaseRef = useRef<string>('');
+
+  // 语音识别集成（防止 interim + final 重复拼接）
   const {
     isListening,
     transcript,
@@ -183,12 +203,16 @@ export const TaskListSection: React.FC<TaskListProps> = ({
     resetTranscript,
     openMicSettings,
   } = useSpeechRecognition((finalText) => {
-    setQuickTitle(prev => (prev ? `${prev} ${finalText}` : finalText).trim());
+    const base = speechBaseRef.current.trim();
+    const merged = base ? `${base} ${finalText}`.trim() : finalText.trim();
+    setQuickTitle(merged);
+    speechBaseRef.current = merged;
   });
 
   useEffect(() => {
     if (isListening && transcript) {
-      setQuickTitle(transcript);
+      const base = speechBaseRef.current.trim();
+      setQuickTitle(base ? `${base} ${transcript}` : transcript);
     }
   }, [isListening, transcript]);
 
@@ -225,11 +249,15 @@ export const TaskListSection: React.FC<TaskListProps> = ({
     }
 
     let finalTitle = quickTitle.trim();
-    let finalDueDate: string | undefined = quickDueDate || format(new Date(), 'yyyy-MM-dd');
+    let finalDueDate: string | undefined = quickDueDate || undefined;
     let finalDueTime = quickDueTime || undefined;
 
-    if (nlpResult.hasDate && nlpResult.dueDate) {
-      finalDueDate = nlpResult.dueDate;
+    if (nlpResult.hasDate) {
+      if (nlpResult.hasExplicitDate && nlpResult.dueDate) {
+        finalDueDate = nlpResult.dueDate;
+      } else if (!finalDueDate && nlpResult.dueDate) {
+        finalDueDate = nlpResult.dueDate;
+      }
       if (nlpResult.dueTime) {
         finalDueTime = nlpResult.dueTime;
       }
@@ -252,6 +280,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
     });
 
     setQuickTitle('');
+    speechBaseRef.current = '';
     resetTranscript();
     setQuickPriority('p4');
     setQuickDueTime('');
@@ -267,12 +296,10 @@ export const TaskListSection: React.FC<TaskListProps> = ({
   let uncompletedTasks = tasks.filter(t => !t.completed);
   let completedTasks = tasks.filter(t => t.completed);
 
-  // 排序规则：默认从旧到新（升序）！
+  // 排序规则：置顶始终优先，按日期从旧到新或按优先级排序
   if (sortBy === 'priority') {
-    const priorityWeight: Record<Priority, number> = { p1: 1, p2: 2, p3: 3, p4: 4 };
-    uncompletedTasks = [...uncompletedTasks].sort((a, b) => priorityWeight[a.priority] - priorityWeight[b.priority]);
+    uncompletedTasks = [...uncompletedTasks].sort(compareTaskPriority);
   } else {
-    // 按日期从旧到新
     uncompletedTasks = [...uncompletedTasks].sort(compareTaskDateAsc);
   }
 
@@ -411,12 +438,13 @@ export const TaskListSection: React.FC<TaskListProps> = ({
 
     // 关键优化：所有周分组严格从旧到新按时间升序排列！
     const sorted = Array.from(groupsMap.values()).sort((a, b) => a.order - b.order);
-    // 并且每个周内部的任务，也严格从旧到新排序（置顶任务优先）
+    // 每个周内部尊重用户选择的排序模式（置顶任务始终优先）
+    const groupSorter = sortBy === 'priority' ? compareTaskPriority : compareTaskDateAsc;
     sorted.forEach(g => {
-      g.tasks.sort(compareTaskDateAsc);
+      g.tasks.sort(groupSorter);
     });
     return sorted;
-  }, [uncompletedTasks]);
+  }, [uncompletedTasks, sortBy]);
 
   const toggleCollapseWeek = (key: string) => {
     setCollapsedWeeks(prev => ({
@@ -486,7 +514,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
   // 单行任务渲染组件
   const renderTaskRow = (task: Task, isDimmedCompleted: boolean = false) => {
     const isSelected = selectedTaskId === task.id;
-    const pcfg = PRIORITY_CONFIG[task.priority];
+    const pcfg = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.p4;
     const listObj = lists.find(l => l.id === task.listId);
 
     return (
@@ -601,7 +629,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
           </h2>
           {currentView === 'today' && (
             <p className="text-[11px] text-slate-400">
-              {format(new Date(), 'yyyy年MM月dd日 EEEE')} · 自动按时间从早到晚排序
+              {format(new Date(), 'yyyy年MM月dd日')} {WEEKDAY_CN[new Date().getDay()]} · 自动按时间从早到晚排序
             </p>
           )}
           {currentView === 'upcoming' && (
@@ -704,7 +732,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
               onFocus={() => setInputExpanded(true)}
               onChange={(e) => setQuickTitle(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                   e.preventDefault();
                   handleQuickAdd(false);
                 }
@@ -731,6 +759,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
                 if (isListening) {
                   stopListening();
                 } else {
+                  speechBaseRef.current = quickTitle;
                   setInputExpanded(true);
                   quickInputRef.current?.focus();
                   startListening();
@@ -808,7 +837,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
                 <Sparkles size={14} className="text-blue-600 shrink-0" />
                 <span className="font-semibold text-blue-800">已智能识别：</span>
                 <span className="bg-white/90 text-blue-700 font-mono px-2 py-0.5 rounded border border-blue-200 shadow-2xs font-medium">
-                  📅 {nlpResult.dueDate} {nlpResult.dueTime ? `🕒 ${nlpResult.dueTime}` : ''}
+                  📅 {nlpResult.hasExplicitDate ? nlpResult.dueDate : (quickDueDate || nlpResult.dueDate)} {nlpResult.dueTime ? `🕒 ${nlpResult.dueTime}` : ''}
                 </span>
                 <span className="text-slate-500 text-[11px]">
                   任务标题：<strong className="text-slate-800">“{nlpResult.cleanTitle}”</strong>
@@ -879,7 +908,7 @@ export const TaskListSection: React.FC<TaskListProps> = ({
                   className="bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md text-xs text-slate-600 outline-none cursor-pointer"
                 >
                   <option value="inbox">收集箱</option>
-                  {lists.map(l => (
+                  {lists.filter(l => l.id !== 'inbox').map(l => (
                     <option key={l.id} value={l.id}>{l.name}</option>
                   ))}
                 </select>

@@ -11,6 +11,7 @@ import {
   endOfDay 
 } from 'date-fns';
 import { extractTaskMetadata, rephraseTaskToReportLanguage } from './localReportRephraser';
+import { copyTextToClipboard, saveTextFile } from './clipboardAndExport';
 
 export type DailyReportFormatStyle = 'standard' | 'markdown';
 
@@ -170,25 +171,7 @@ ${formatList(plannedItems)}`;
  * 复制日报内容到系统剪贴板
  */
 export async function copyDailyReportToClipboard(content: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(content);
-      return true;
-    }
-    const textArea = document.createElement('textarea');
-    textArea.value = content;
-    textArea.style.position = 'fixed';
-    textArea.style.opacity = '0';
-    document.body.appendChild(textArea);
-    textArea.focus();
-    textArea.select();
-    const success = document.execCommand('copy');
-    document.body.removeChild(textArea);
-    return success;
-  } catch (err) {
-    console.error('Failed to copy daily report: ', err);
-    return false;
-  }
+  return copyTextToClipboard(content);
 }
 
 /**
@@ -197,13 +180,6 @@ export async function copyDailyReportToClipboard(content: string): Promise<boole
 export function downloadDailyReportFile(content: string, date: Date, formatStyle: DailyReportFormatStyle) {
   const ext = formatStyle === 'markdown' ? 'md' : 'txt';
   const filename = `工作日报_${format(date, 'yyyy-MM-dd')}.${ext}`;
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const mime = formatStyle === 'markdown' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8';
+  saveTextFile(filename, content, mime);
 }

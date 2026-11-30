@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Component, ErrorInfo, ReactNode } from 'react';
 import { useTaskStore } from './store/useTaskStore';
 import { Sidebar } from './components/Sidebar';
 import { TaskListSection } from './components/TaskList';
@@ -17,11 +17,67 @@ import {
   Inbox,
   Calendar as CalendarIcon,
   CalendarDays,
-  Clock
+  Clock,
+  AlertTriangle
 } from 'lucide-react';
 import { isToday, parseISO } from 'date-fns';
 
-export function App() {
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '未知界面异常' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[FlashList ErrorBoundary]', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-screen w-screen flex items-center justify-center bg-slate-100 p-6">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-lg p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-800">界面渲染遇到一点小问题</h2>
+              <p className="text-xs text-slate-500 mt-1 break-all">
+                您的本地任务数据是安全的。错误信息：{this.state.message}
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: '' })}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                尝试恢复
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+              >
+                重新加载应用
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AppContent() {
   const {
     tasks,
     lists,
@@ -34,6 +90,7 @@ export function App() {
     allTags,
     filteredTasks,
     syncStatus,
+    syncError,
     pendingSyncCount,
     lastSyncedAt,
     soundEnabled,
@@ -56,6 +113,7 @@ export function App() {
     deleteTag,
     renameTag,
     triggerSync,
+    handleSignOutReset,
   } = useTaskStore();
 
   const [showRuleModal, setShowRuleModal] = useState(false);
@@ -84,15 +142,38 @@ export function App() {
 
   const inboxCount = tasks.filter((t) => !t.completed && t.listId === 'inbox').length;
 
+  const handleHeaderMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0 || e.detail !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [role="button"]')) return;
+    try {
+      (window as any).webkit?.messageHandlers?.windowDrag?.postMessage('drag');
+    } catch {
+      // ignore on non-macOS WebKit
+    }
+  };
+
+  const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [role="button"]')) return;
+    try {
+      (window as any).webkit?.messageHandlers?.windowDrag?.postMessage('zoom');
+    } catch {
+      // ignore on non-macOS WebKit
+    }
+  };
+
   return (
-    <div className="flex flex-col h-dvh-safe w-screen overflow-hidden bg-slate-100 text-slate-800">
+    <div className="flex flex-col h-dvh-safe w-screen overflow-hidden bg-slate-100 text-slate-800 print:h-auto print:overflow-visible print:bg-white">
       {/* 
         桌面与移动端自适应顶栏：
         - iPhone 全屏 PWA 预留顶部刘海安全区 pt-safe
-        - macOS 桌面端：由 DraggableWKWebView 原生接管拖拽移动窗口，md:pl-20 为左侧红黄绿交通灯留出空间
+        - macOS 桌面端：仅在空白区域通过 windowDrag bridge 拖拽/双击缩放窗口，不拦截按钮点击
       */}
       <header
-        className={`pt-safe bg-slate-200/80 border-b border-slate-300/60 select-none shrink-0 cursor-default`}
+        onMouseDown={handleHeaderMouseDown}
+        onDoubleClick={handleHeaderDoubleClick}
+        className={`pt-safe bg-slate-200/80 border-b border-slate-300/60 select-none shrink-0 cursor-default print:hidden`}
       >
         <div
           className={`h-11 flex items-center px-3 md:px-4 ${
@@ -180,11 +261,17 @@ export function App() {
               className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-all ${
                 syncStatus === 'connected'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/80 shadow-xs'
+                  : syncStatus === 'error'
+                  ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100/80 shadow-xs'
                   : syncStatus === 'syncing' || syncStatus === 'offline'
                   ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100/80 shadow-xs'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
-              title="点击配置/查看手机与电脑云同步状态"
+              title={
+                syncStatus === 'error' && syncError
+                  ? `云同步异常：${syncError}`
+                  : '点击配置/查看手机与电脑云同步状态'
+              }
             >
               {syncStatus === 'syncing' ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600" />
@@ -193,6 +280,8 @@ export function App() {
                   className={`w-3.5 h-3.5 ${
                     syncStatus === 'connected'
                       ? 'text-emerald-600'
+                      : syncStatus === 'error'
+                      ? 'text-red-600'
                       : syncStatus === 'offline'
                       ? 'text-amber-600'
                       : 'text-slate-400'
@@ -204,6 +293,8 @@ export function App() {
                   ? pendingSyncCount > 0
                     ? `同步(${pendingSyncCount})`
                     : '已同步'
+                  : syncStatus === 'error'
+                  ? '同步异常'
                   : syncStatus === 'syncing'
                   ? '同步中...'
                   : syncStatus === 'offline'
@@ -309,8 +400,8 @@ export function App() {
       </main>
 
       {/* iPhone 手机端专属底部固定 Tab 导航栏 (适配底部 Home 指示条安全区) */}
-      <nav className="md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-safe shrink-0 z-30 select-none">
-        <div className="grid grid-cols-5 h-13 items-center px-1">
+      <nav className="md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/80 pb-safe shrink-0 z-30 select-none print:hidden">
+        <div className="grid grid-cols-5 h-14 items-center px-1">
           <button
             onClick={() => handleSelectView('today')}
             className={`flex flex-col items-center justify-center py-1 gap-0.5 relative transition-colors ${
@@ -394,11 +485,21 @@ export function App() {
         isOpen={showSyncModal}
         onClose={() => setShowSyncModal(false)}
         syncStatus={syncStatus}
+        syncError={syncError}
         pendingSyncCount={pendingSyncCount}
         lastSyncedAt={lastSyncedAt}
         onSyncTriggered={triggerSync}
+        onSignedOut={handleSignOutReset}
       />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AppErrorBoundary>
+      <AppContent />
+    </AppErrorBoundary>
   );
 }
 

@@ -77,86 +77,81 @@ class SoundEffectManager {
         return;
       }
 
-      // 浏览器用户手势恢复机制
+      const scheduleCoin = () => {
+        const now = ctx.currentTime;
+
+        // 关键音符频率 (B5 -> E6 经典纯四度跳跃)
+        const f1 = 987.77; // B5
+        const f2 = 1318.51; // E6
+
+        const tNote1 = now;
+        const tNote2 = now + 0.082; // 第一音持续约 82ms
+        const tEnd = now + 0.42;    // 总持续约 420ms，自然指数淡出
+
+        const oscSquare = ctx.createOscillator();
+        const oscSine = ctx.createOscillator();
+
+        oscSquare.type = 'square';
+        oscSine.type = 'sine';
+
+        oscSquare.frequency.setValueAtTime(f1, tNote1);
+        oscSquare.frequency.setValueAtTime(f2, tNote2);
+
+        oscSine.frequency.setValueAtTime(f1, tNote1);
+        oscSine.frequency.setValueAtTime(f2, tNote2);
+
+        const gainSquare = ctx.createGain();
+        const gainSine = ctx.createGain();
+
+        gainSquare.gain.setValueAtTime(0.55, tNote1);
+        gainSine.gain.setValueAtTime(0.45, tNote1);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(7200, tNote1);
+        filter.Q.setValueAtTime(1.2, tNote1);
+
+        const masterGain = ctx.createGain();
+        const vol = this.volume;
+
+        masterGain.gain.setValueAtTime(0, tNote1);
+        masterGain.gain.linearRampToValueAtTime(vol, tNote1 + 0.004);
+        masterGain.gain.setValueAtTime(vol, tNote2);
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+        oscSquare.connect(gainSquare);
+        oscSine.connect(gainSine);
+
+        gainSquare.connect(filter);
+        gainSine.connect(filter);
+
+        filter.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        oscSquare.start(tNote1);
+        oscSine.start(tNote1);
+
+        oscSquare.stop(tEnd + 0.02);
+        oscSine.stop(tEnd + 0.02);
+
+        setTimeout(() => {
+          try {
+            oscSquare.disconnect();
+            oscSine.disconnect();
+            gainSquare.disconnect();
+            gainSine.disconnect();
+            filter.disconnect();
+            masterGain.disconnect();
+          } catch {}
+        }, 550);
+      };
+
+      // 浏览器用户手势恢复机制：等待 resume 完成后再排程音符，防止首音截断
       if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+        ctx.resume().then(scheduleCoin).catch(() => this.playFallbackAudio());
+      } else {
+        scheduleCoin();
       }
-
-      const now = ctx.currentTime;
-
-      // 关键音符频率 (B5 -> E6 经典纯四度跳跃)
-      const f1 = 987.77; // B5
-      const f2 = 1318.51; // E6
-
-      const tNote1 = now;
-      const tNote2 = now + 0.082; // 第一音持续约 82ms
-      const tEnd = now + 0.42;    // 总持续约 420ms，自然指数淡出
-
-      // 1. 双振荡器：方波（复古金币颗粒）+ 正弦波（清脆晶莹质感）
-      const oscSquare = ctx.createOscillator();
-      const oscSine = ctx.createOscillator();
-
-      oscSquare.type = 'square';
-      oscSine.type = 'sine';
-
-      // 频率设置与瞬时跳频
-      oscSquare.frequency.setValueAtTime(f1, tNote1);
-      oscSquare.frequency.setValueAtTime(f2, tNote2);
-
-      oscSine.frequency.setValueAtTime(f1, tNote1);
-      oscSine.frequency.setValueAtTime(f2, tNote2);
-
-      // 2. 独立增益混合节点
-      const gainSquare = ctx.createGain();
-      const gainSine = ctx.createGain();
-
-      gainSquare.gain.setValueAtTime(0.55, tNote1);
-      gainSine.gain.setValueAtTime(0.45, tNote1);
-
-      // 3. 仿硬件低通滤波器：消除 7200Hz 以上尖锐毛刺，使声音格外清脆、饱满、不刺耳
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(7200, tNote1);
-      filter.Q.setValueAtTime(1.2, tNote1);
-
-      // 4. 总音量包络控制 (ADSR)
-      const masterGain = ctx.createGain();
-      const vol = this.volume;
-
-      // 起音极快（4ms）消除爆音，第一音饱满保持，第二音指数衰减
-      masterGain.gain.setValueAtTime(0, tNote1);
-      masterGain.gain.linearRampToValueAtTime(vol, tNote1 + 0.004);
-      masterGain.gain.setValueAtTime(vol, tNote2);
-      masterGain.gain.exponentialRampToValueAtTime(0.0001, tEnd);
-
-      // 5. 组装音频路由
-      oscSquare.connect(gainSquare);
-      oscSine.connect(gainSine);
-
-      gainSquare.connect(filter);
-      gainSine.connect(filter);
-
-      filter.connect(masterGain);
-      masterGain.connect(ctx.destination);
-
-      // 6. 启动并定时停止
-      oscSquare.start(tNote1);
-      oscSine.start(tNote1);
-
-      oscSquare.stop(tEnd + 0.02);
-      oscSine.stop(tEnd + 0.02);
-
-      // 7. 定时断开节点连接，辅助垃圾回收
-      setTimeout(() => {
-        try {
-          oscSquare.disconnect();
-          oscSine.disconnect();
-          gainSquare.disconnect();
-          gainSine.disconnect();
-          filter.disconnect();
-          masterGain.disconnect();
-        } catch {}
-      }, 500);
     } catch (err) {
       console.warn('Web Audio API 播放异常，尝试回退音频文件:', err);
       this.playFallbackAudio();

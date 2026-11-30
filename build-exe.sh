@@ -5,8 +5,8 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR"
 
 echo "=== 1. 检查并生成 Windows 图标 (.ico) ==="
-if [ ! -f "build/icon.ico" ]; then
-    python3 scripts/generate_ico.py public/app-icon.png build/icon.ico
+if [ ! -f "electron/icon.ico" ] || [ "public/app-icon.png" -nt "electron/icon.ico" ]; then
+    python3 scripts/generate_ico.py public/app-icon.png electron/icon.ico
 fi
 
 echo "=== 2. 构建前端生产资源与打包 Windows 安装包 ==="

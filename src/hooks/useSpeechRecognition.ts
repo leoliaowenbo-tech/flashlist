@@ -10,13 +10,6 @@ declare global {
       triggerWinVoiceTyping?: () => Promise<{ success: boolean; message?: string }>;
       openMicSettings?: () => Promise<boolean>;
     };
-    webkit?: {
-      messageHandlers?: {
-        nativeSpeech?: {
-          postMessage: (msg: any) => void;
-        };
-      };
-    };
     onNativeSpeechResult?: (text: string, isFinal: boolean) => void;
     onNativeSpeechError?: (error: string) => void;
   }
@@ -39,6 +32,8 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const webRecognitionRef = useRef<any>(null);
+  const onFinalTranscriptRef = useRef(onFinalTranscript);
+  onFinalTranscriptRef.current = onFinalTranscript;
 
   const isNativeMacApp =
     typeof window !== 'undefined' &&
@@ -60,8 +55,8 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
       setError(null);
       if (isFinal) {
         setIsListening(false);
-        if (onFinalTranscript) {
-          onFinalTranscript(text);
+        if (onFinalTranscriptRef.current) {
+          onFinalTranscriptRef.current(text);
         }
       }
     };
@@ -75,7 +70,7 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
       delete window.onNativeSpeechResult;
       delete window.onNativeSpeechError;
     };
-  }, [onFinalTranscript]);
+  }, []);
 
   useEffect(() => {
     // macOS 原生 App 与 Windows Electron 均走系统原生语音，不启用依赖 Google 的 Web Speech API
@@ -109,8 +104,8 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
       const fullTranscript = finalSpeech || currentInterim;
       setTranscript(fullTranscript);
 
-      if (finalSpeech && onFinalTranscript) {
-        onFinalTranscript(finalSpeech);
+      if (finalSpeech && onFinalTranscriptRef.current) {
+        onFinalTranscriptRef.current(finalSpeech);
       }
     };
 
@@ -140,7 +135,7 @@ export function useSpeechRecognition(onFinalTranscript?: (text: string) => void)
         webRecognitionRef.current.abort();
       }
     };
-  }, [isNativeMacApp, isWinElectron, isBrowserSupported, onFinalTranscript]);
+  }, [isNativeMacApp, isWinElectron, isBrowserSupported]);
 
   const startListening = useCallback(() => {
     setError(null);
